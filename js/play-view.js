@@ -127,6 +127,7 @@
     });
     bindTimeline();
     bindKeyboardMouse();
+    bindScroll();
     window.addEventListener('resize', layoutStage);
     layoutStage();
     requestAnimationFrame(frame);
@@ -416,7 +417,7 @@
     }
     const colors = new Map();
     const now = player.t;
-    const pps = (hitY / 3) * S.get('zoom');
+    const pps = (V.pps = (hitY / 3) * S.get('zoom'));
     const nowMs = performance.now();
     if (s) {
       const tTop = now + hitY / pps;
@@ -585,6 +586,7 @@
       if (use && H3.ready) gl ? H3.draw(ctx, ho) : H3.drawIllus(ctx, ho);
       else PA.hands.draw(ctx, ho);
     }
+    drawScrub(ctx, w);
   }
 
   // ---------- Mains ----------
@@ -874,6 +876,106 @@
         syncControls();
       } else player.seek(Math.max(player.startTime(), tAt(d.x0) - 0.5));
     });
+  }
+
+  // Chute de notes et partition : se déplacer dans le morceau.
+  // Molette : défile (vers le haut = plus loin dans le morceau) ; Ctrl + molette : zoom.
+  // Glisser au doigt ou à la souris : défile ; pincer : zoom ; simple clic : lecture / pause.
+  const ZMIN = 0.15, ZMAX = 2.5;
+  function setZoom(z) {
+    z = Math.max(ZMIN, Math.min(ZMAX, z));
+    S.set('zoom', z);
+    $('#pZoom').value = Math.round(z * 100);
+    V.scrubAt = performance.now();
+  }
+  function scrubTo(t) {
+    const s = player.song;
+    if (!s) return;
+    if (player.playing) player.pause();
+    player.seek(Math.max(player.startTime(), Math.min(s.duration, t)));
+    V.scrubAt = performance.now();
+  }
+  const wheelPx = (e) => (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1);
+  function bindScroll() {
+    const fall = $('#pFall'), staff = $('#pStaff');
+    fall.addEventListener('wheel', (e) => {
+      if (!player.song) return;
+      e.preventDefault();
+      const k = wheelPx(e);
+      if (e.ctrlKey || e.metaKey) setZoom(S.get('zoom') * Math.exp(-e.deltaY * k * 0.0015));
+      else scrubTo(player.t - (e.deltaY * k) / (V.pps || 100));
+    }, { passive: false });
+    const onStaffWheel = (e) => {
+      if (!player.song) return;
+      e.preventDefault();
+      const k = wheelPx(e);
+      if (e.ctrlKey || e.metaKey) setZoom(S.get('zoom') * Math.exp(-e.deltaY * k * 0.0015));
+      else scrubTo(player.t + ((Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * k) / (120 * S.get('zoom')));
+    };
+    // partition (simple ou gravée) : défilement horizontal
+    [staff, $('#pScore')].forEach((el) => el && el.addEventListener('wheel', onStaffWheel, { passive: false }));
+    // gestes dans la zone des notes (au-dessus du clavier)
+    const pts = new Map();
+    let g = null;
+    const dist = () => {
+      const [a, b] = [...pts.values()];
+      return Math.hypot(a.x - b.x, a.y - b.y) || 1;
+    };
+    fall.addEventListener('pointerdown', (e) => {
+      if (!player.song || !V.layout) return;
+      const y = e.clientY - fall.getBoundingClientRect().top;
+      if (y >= V.kbTop) return;
+      fall.setPointerCapture(e.pointerId);
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 1) g = { y0: e.clientY, t0: player.t, at: performance.now(), moved: false, wasPlaying: player.playing };
+      else if (pts.size === 2) g = { pinch: true, d0: dist(), z0: S.get('zoom'), moved: true };
+    });
+    fall.addEventListener('pointermove', (e) => {
+      if (!g || !pts.has(e.pointerId)) return;
+      pts.get(e.pointerId).x = e.clientX;
+      pts.get(e.pointerId).y = e.clientY;
+      if (g.pinch) {
+        if (pts.size === 2) setZoom(g.z0 * (dist() / g.d0));
+        return;
+      }
+      const dy = e.clientY - g.y0;
+      if (!g.moved && Math.abs(dy) < 8) return;
+      g.moved = true;
+      // la partition suit le doigt : glisser vers le bas fait avancer le morceau
+      scrubTo(g.t0 + dy / (V.pps || 100));
+    });
+    const end = (e) => {
+      if (!pts.delete(e.pointerId) || !g) return;
+      if (pts.size) return;
+      if (!g.moved && e.type === 'pointerup' && performance.now() - g.at < 500) {
+        PA.audio.ensure();
+        player.toggle();
+      }
+      g = null;
+    };
+    fall.addEventListener('pointerup', end);
+    fall.addEventListener('pointercancel', end);
+  }
+  // repère affiché pendant qu'on se déplace : mesure et temps
+  function drawScrub(ctx, w) {
+    const s = player.song;
+    if (!s || !V.scrubAt || performance.now() - V.scrubAt > 1400) return;
+    const a = Math.min(1, (1400 - (performance.now() - V.scrubAt)) / 400);
+    const t = Math.max(0, player.t), m = Math.floor(t / 60), sec = Math.floor(t % 60);
+    const txt = `Mesure ${barNumber(player.barAt(player.t))} · ${m}:${String(sec).padStart(2, '0')} · zoom ${Math.round(S.get('zoom') * 100)} %`;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.font = '600 14px system-ui, sans-serif';
+    const tw = ctx.measureText(txt).width + 24;
+    ctx.fillStyle = 'rgba(20,24,36,0.88)';
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(w / 2 - tw / 2, 12, tw, 30, 15) : ctx.rect(w / 2 - tw / 2, 12, tw, 30);
+    ctx.fill();
+    ctx.fillStyle = '#ffd166';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(txt, w / 2, 27);
+    ctx.restore();
   }
 
   // Clavier à l'écran : souris et multi-touch.

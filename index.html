@@ -141,7 +141,7 @@
             <label><input type="checkbox" id="pMetro"> Métronome</label>
             <label><input type="checkbox" id="pDrumsMuted"> Couper la batterie</label>
             <label class="song-only">Version <select id="pSimplify"><option value="full">Complète</option><option value="melodyBass">Mélodie + basse</option><option value="melody">Mélodie seule (+ accompagnement joué par l’appli)</option></select></label>
-            <label>Zoom <input type="range" id="pZoom" min="40" max="250" value="100"></label>
+            <label>Zoom <input type="range" id="pZoom" min="15" max="250" value="100"></label>
             <button class="btn small song-only" id="pTracks">🎚 Pistes et mains…</button>
           </div>
         </details>
@@ -150,7 +150,7 @@
       <div class="stage">
         <div id="pStaffWrap" class="staff-wrap"><canvas id="pStaff"></canvas><div id="pScore" class="score" hidden title="Clique sur la partition pour t’y déplacer"></div></div>
         <div class="fall-wrap">
-          <canvas id="pFall"></canvas>
+          <canvas id="pFall" title="Molette : avancer ou reculer dans le morceau · Ctrl + molette : zoom · clic : lecture / pause"></canvas>
           <div id="pChord" class="chord-box"></div>
           <div id="pFeedback" class="timing-feedback"></div>
           <div id="pCoach" class="coach card" hidden></div>

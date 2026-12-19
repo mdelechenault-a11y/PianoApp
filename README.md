@@ -80,6 +80,7 @@ On peut aussi toucher ou cliquer le clavier à l'écran ; plusieurs doigts sont 
   - Réécoute seule, ou superposée à l'original.
   - Export en fichier MIDI, ou ajout à la bibliothèque.
 - Accords en temps réel, métronome, zoom, score et meilleur score.
+- Se déplacer dans le morceau : molette sur la chute de notes (vers le haut = plus loin) ou sur la partition, glisser au doigt ; Ctrl + molette ou pincement pour dézoomer et voir une plus grande partie du morceau ; un simple clic (ou tap) dans les notes met en pause ou relance la lecture.
 - **Jeu libre** : joue ce que tu veux, l'appli montre les notes et reconnaît les accords.
 
 ### 🎓 Apprendre (sans fichier MIDI)
