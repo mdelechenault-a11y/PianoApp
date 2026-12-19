@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pianissimo</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎹</text></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-view="library">
+  <header class="topbar">
+    <div class="logo">🎹 <b>Pianissimo</b></div>
+    <nav>
+      <button data-view="library" class="active">📚 Morceaux</button>
+      <button data-view="play">🎼 Jouer</button>
+      <button data-view="learn">🎓 Apprendre</button>
+      <button data-view="settings">⚙️ Réglages</button>
+    </nav>
+    <div id="deviceBadge" class="badge off">…</div>
+  </header>
+
+  <main>
+    <!-- ========== BIBLIOTHÈQUE ========== -->
+    <section id="view-library" class="view">
+      <div class="lib-head">
+        <div class="hero">
+          <h1>Apprends le piano à ton rythme</h1>
+          <p class="muted">Importe un fichier MIDI, choisis une main, ralentis, mets un passage en boucle… ou suis le parcours pour apprendre à lire les notes et à jouer les accords.</p>
+          <div class="row">
+            <button class="btn primary" id="libImport">⬆ Importer un fichier MIDI</button>
+            <button class="btn" id="homeFree">🎹 Jeu libre</button>
+            <button class="btn" id="homeLearn">🎓 Parcours d’apprentissage</button>
+            <input type="file" id="libFile" accept=".mid,.midi,.kar,audio/midi" multiple hidden>
+          </div>
+        </div>
+        <input type="search" id="libSearch" placeholder="🔍 Rechercher un morceau…">
+      </div>
+      <h2>Mes morceaux</h2>
+      <div id="libMine" class="song-list"></div>
+      <h2>Morceaux inclus <span class="muted small">(domaine public)</span></h2>
+      <div id="libBuiltin" class="song-list"></div>
+      <details class="card sources">
+        <summary><b>Où trouver des fichiers MIDI ?</b></summary>
+        <ul>
+          <li><b>Classique (gratuit et légal)</b> : <a href="https://www.mutopiaproject.org" target="_blank" rel="noopener">Mutopia Project</a>, <a href="http://www.piano-midi.de" target="_blank" rel="noopener">piano-midi.de</a> (Chopin, Mozart, Beethoven, Debussy… avec mains séparées), <a href="https://www.kunstderfuge.com" target="_blank" rel="noopener">Kunst der Fuge</a>, <a href="https://imslp.org" target="_blank" rel="noopener">IMSLP</a>.</li>
+          <li><b>Pop, variété, musiques de films</b> : <a href="https://musescore.com" target="_blank" rel="noopener">MuseScore</a> (partitions de la communauté, export MIDI ; compte nécessaire), <a href="https://bitmidi.com" target="_blank" rel="noopener">BitMidi</a>, <a href="https://www.midiworld.com" target="_blank" rel="noopener">MidiWorld</a>. Cherche « piano » + le titre (ex. « Your Song piano », « Lettre à France piano »).</li>
+          <li><b>Astuce</b> : préfère les fichiers « piano solo » avec deux pistes (main droite / main gauche). Les fichiers « karaoké » ont souvent batterie, basse, etc. : l’appli te laisse choisir les pistes à jouer.</li>
+          <li>Les arrangements de chansons récentes sont protégés par le droit d’auteur : garde-les pour ton usage personnel.</li>
+        </ul>
+      </details>
+    </section>
+
+    <!-- ========== JOUER ========== -->
+    <section id="view-play" class="view">
+      <div class="toolbar">
+        <div class="group">
+          <button class="btn icon" id="pRestart" title="Retour au début">⏮</button>
+          <button class="btn icon" id="pBack" title="Mesure précédente">⏪</button>
+          <button class="btn icon primary" id="pPlay" title="Lecture (espace)">▶</button>
+        </div>
+        <div class="group song-title-bar"><b id="pTitle">Jeu libre</b><span id="pStats" class="muted small"></span></div>
+        <div class="group song-only" id="pMode">
+          <button data-mode="listen" title="L’appli joue tout le morceau">👂 Écouter</button>
+          <button data-mode="R" class="active">✋ Main droite</button>
+          <button data-mode="L">🤚 Main gauche</button>
+          <button data-mode="both">🙌 Deux mains</button>
+        </div>
+        <label class="group song-only check" title="Le morceau s’arrête et attend que tu joues la bonne note"><input type="checkbox" id="pWait" checked> Attendre mes notes</label>
+        <div class="group song-only speed">
+          <span class="small">Vitesse</span>
+          <button class="btn icon small" id="pSpeedDown">−</button>
+          <input type="range" id="pSpeed" min="10" max="150" step="5" value="100">
+          <button class="btn icon small" id="pSpeedUp">+</button>
+          <b id="pSpeedVal">100 %</b>
+        </div>
+        <div class="group song-only loop">
+          <label class="check" title="Répéter le passage en boucle"><input type="checkbox" id="pLoopOn"> 🔁 Boucle</label>
+          <span class="small">mesures</span>
+          <input type="number" id="pLoopFrom" min="0" value="1"><span class="small">à</span><input type="number" id="pLoopTo" min="0" value="4">
+          <button class="btn small" id="pLoopA" title="Début de boucle sur la mesure en cours">A</button>
+          <button class="btn small" id="pLoopB" title="Fin de boucle sur la mesure en cours">B</button>
+          <button class="btn small ghost" id="pLoopClear" title="Effacer la boucle">✕</button>
+        </div>
+        <details class="group display">
+          <summary class="btn small">👁 Affichage</summary>
+          <div class="menu">
+            <label><input type="checkbox" id="pShowStaff"> Partition</label>
+            <label><input type="checkbox" id="pStaffNames"> Noms des notes sur la partition</label>
+            <label><input type="checkbox" id="pShowNames"> Noms des notes qui tombent</label>
+            <label><input type="checkbox" id="pShowChords"> Accords</label>
+            <label><input type="checkbox" id="pMetro"> Métronome</label>
+            <label>Zoom <input type="range" id="pZoom" min="40" max="250" value="100"></label>
+            <button class="btn small song-only" id="pTracks">🎚 Pistes et mains…</button>
+          </div>
+        </details>
+      </div>
+      <canvas id="pTimeline" class="timeline song-only" title="Clique pour te déplacer · glisse pour sélectionner un passage à mettre en boucle"></canvas>
+      <div class="stage">
+        <div id="pStaffWrap" class="staff-wrap"><canvas id="pStaff"></canvas></div>
+        <div class="fall-wrap">
+          <canvas id="pFall"></canvas>
+          <div id="pChord" class="chord-box"></div>
+          <div id="pWaitMsg" class="wait-msg" hidden>⏳ À toi de jouer !</div>
+          <div id="pResult" class="result card" hidden></div>
+          <div class="free-hint">Jeu libre : joue sur ton piano, l’appli te montre les notes et reconnaît les accords.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== APPRENDRE ========== -->
+    <section id="view-learn" class="view">
+      <aside id="lessonList" class="lesson-list"></aside>
+      <div class="lesson-panel">
+        <div class="lesson-welcome">
+          <h1>🎓 Parcours d’apprentissage</h1>
+          <p>Pas besoin de fichier MIDI : choisis une leçon à gauche. Le parcours va du clavier à la lecture de notes, puis aux gammes, aux accords et aux grilles pop.</p>
+          <p class="muted">Conseil : fais 10 à 15 minutes par jour. Une leçon réussie à plus de 90 % vaut ★★★.</p>
+          <button class="btn primary" onclick="PA.learn.openLesson('kb-do')">Commencer par la 1re leçon →</button>
+        </div>
+        <div class="lesson-active">
+          <div class="lesson-head">
+            <button class="btn ghost small" id="lBack">← Leçons</button>
+            <h2 id="lTitle"></h2>
+            <div id="lOptions" class="row options"></div>
+          </div>
+          <div class="lesson-body">
+            <details class="intro card" open><summary>📖 Explication</summary><div id="lIntro"></div><div id="lExtra"></div></details>
+            <div id="lStage" class="lesson-stage card">
+              <div class="progress"><div id="lProgress"></div></div>
+              <div class="row space"><span id="lCount" class="muted small"></span>
+                <div class="row"><button class="btn small" id="lListen">🔊 Écouter</button><button class="btn small" id="lHint">💡 Indice</button><button class="btn small ghost" id="lSkip">Passer</button><button class="btn small ghost" id="lRestart">↻</button></div></div>
+              <div id="lPrompt" class="prompt"></div>
+              <div id="lSub" class="sub muted"></div>
+              <div class="lstaff-wrap"><canvas id="lStaff"></canvas></div>
+              <div id="lChoices" class="row center choices" hidden></div>
+              <div id="lFeedback" class="feedback"></div>
+            </div>
+            <div id="lSummary" class="card summary" hidden></div>
+          </div>
+          <canvas id="lKeys" class="lkeys"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== RÉGLAGES ========== -->
+    <section id="view-settings" class="view">
+      <div class="settings">
+        <div class="card">
+          <h2>🎹 Mon piano (entrée)</h2>
+          <p id="setMidiStatus"></p>
+          <label>Entrée MIDI <select id="setMidiIn"></select></label>
+          <button class="btn small" id="setMidiRetry">Rechercher à nouveau</button>
+          <p class="muted small">Sans piano, tu peux jouer avec le clavier de l’ordinateur : <b>Q S D F G H J K L M</b> pour les touches blanches, <b>Z E T Y U O P</b> pour les noires, <b>W / X</b> pour changer d’octave, <b>Maj gauche</b> pour la pédale.</p>
+        </div>
+        <div class="card">
+          <h2>🔊 Où sortent les sons de l’appli ?</h2>
+          <p class="muted small">C’est le son de la démonstration, de l’accompagnement (l’autre main) et des exemples des leçons.</p>
+          <div class="radios">
+            <label><input type="radio" name="demoOut" value="pc"> Sur l’ordinateur</label>
+            <label><input type="radio" name="demoOut" value="midi"> Sur le piano (sortie MIDI : ton casque branché au Korg)</label>
+            <label><input type="radio" name="demoOut" value="both"> Les deux</label>
+            <label><input type="radio" name="demoOut" value="none"> Muet</label>
+          </div>
+          <label>Sortie MIDI vers le piano <select id="setMidiOut"></select></label>
+          <button class="btn small" id="setTestMidi">Tester le piano</button>
+          <hr>
+          <label class="check"><input type="checkbox" id="setEcho"> Faire aussi sonner l’ordinateur quand je joue sur mon piano</label>
+          <p class="muted small">Coche cette case si tu veux tout entendre au même endroit (par exemple dans un casque branché au PC). Pense alors à baisser le volume du Korg.</p>
+        </div>
+        <div class="card">
+          <h2>💻 Son de l’ordinateur</h2>
+          <label>Sortie audio <select id="setSink"></select></label>
+          <button class="btn small" id="setSinkNames" title="Le navigateur demande l’accès au micro uniquement pour afficher le nom des sorties">Afficher les noms des sorties</button>
+          <button class="btn small" id="setTestPc">Tester</button>
+          <label>Son de piano <select id="setSound"><option value="synth">Synthèse (léger, immédiat)</option><option value="sampled">Piano échantillonné (plus réaliste, ~10 Mo téléchargés)</option></select> <span id="setSampleState" class="small muted"></span></label>
+          <label>Volume <input type="range" id="setVolume" min="0" max="100"></label>
+        </div>
+        <div class="card">
+          <h2>🎼 Affichage</h2>
+          <label>Noms des notes <select id="setNaming"><option value="fr">Do Ré Mi (français)</option><option value="en">C D E (anglais)</option><option value="both">Les deux</option></select></label>
+          <p class="muted small">Octaves : on utilise la convention française, où le Do central est <b>Do3</b> (on dit <b>C4</b> en anglais).</p>
+          <label>Noms sur le clavier <select id="setKeyLabels"><option value="none">Aucun</option><option value="c">Seulement les Do</option><option value="white">Touches blanches</option><option value="all">Toutes les touches</option></select></label>
+          <label>Clavier affiché <select id="setRange"><option value="auto">Adapté au morceau</option><option value="61">61 touches</option><option value="88">88 touches (comme le Korg B2)</option></select></label>
+          <label>Couleur main droite <input type="color" id="setRH"></label>
+          <label>Couleur main gauche <input type="color" id="setLH"></label>
+        </div>
+        <div class="card">
+          <h2>🗂 Données</h2>
+          <p class="muted small">Tout reste sur ton ordinateur (dans le navigateur) : morceaux importés, scores, progression.</p>
+          <button class="btn ghost" id="setReset">Effacer ma progression</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="tracksDlg" class="card">
+    <h2>🎚 Pistes et mains</h2>
+    <p id="trNew" class="muted small">Indique quelle piste correspond à quelle main. Les pistes « accompagnement » sont jouées par l’appli.</p>
+    <div class="row"><label>Titre <input id="trTitle"></label><label>Compositeur / artiste <input id="trComposer"></label></div>
+    <div id="trList"></div>
+    <div class="row end"><button class="btn ghost" id="trCancel">Annuler</button><button class="btn primary" id="trSave">Enregistrer</button></div>
+  </dialog>
+
+  <div id="toast" hidden></div>
+  <div class="drop-overlay">⬇ Dépose ton fichier MIDI ici</div>
+
+  <script src="js/settings.js"></script>
+  <script src="js/theory.js"></script>
+  <script src="js/midi-file.js"></script>
+  <script src="js/songs.js"></script>
+  <script src="js/sound.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/player.js"></script>
+  <script src="js/lessons.js"></script>
+  <script src="js/learn-view.js"></script>
+  <script src="js/play-view.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+// Réglages persistants (localStorage) et bibliothèque de morceaux importés (IndexedDB).
+(function () {
+  const PA = (window.PA = window.PA || {});
+  const KEY = 'pianissimo.settings.v1';
+  const DEFAULTS = {
+    naming: 'fr', // fr | en | both
+    keyLabels: 'c', // none | c | white | all
+    midiIn: 'all',
+    midiOut: '',
+    demoOut: 'pc', // pc | midi | both | none
+    echoUser: false, // rejouer mes notes sur l'ordinateur
+    audioSink: '',
+    sound: 'synth', // synth | sampled
+    volume: 0.8,
+    range: 'auto', // auto | 88 | 61
+    noteLabels: true,
+    staffNames: true,
+    showStaff: true,
+    showChords: true,
+    zoom: 1,
+    metronome: false,
+    rhColor: '#4fb4ff',
+    lhColor: '#ff9a4f',
+    split: 60,
+  };
+  let values = {};
+  try {
+    values = JSON.parse(localStorage.getItem(KEY) || '{}');
+  } catch (e) {
+    values = {};
+  }
+  const listeners = [];
+  PA.settings = {
+    get: (k) => (k in values ? values[k] : DEFAULTS[k]),
+    set(k, v) {
+      values[k] = v;
+      localStorage.setItem(KEY, JSON.stringify(values));
+      listeners.forEach((f) => f(k, v));
+    },
+    onChange: (f) => listeners.push(f),
+  };
+
+  // Progression (scores des morceaux et des leçons).
+  const PKEY = 'pianissimo.progress.v1';
+  let progress = {};
+  try {
+    progress = JSON.parse(localStorage.getItem(PKEY) || '{}');
+  } catch (e) {
+    progress = {};
+  }
+  PA.progress = {
+    get: (id) => progress[id],
+    record(id, data) {
+      const old = progress[id] || {};
+      const best = Math.max(old.best || 0, data.score || 0);
+      progress[id] = Object.assign({}, old, data, { best, plays: (old.plays || 0) + 1, last: Date.now() });
+      localStorage.setItem(PKEY, JSON.stringify(progress));
+      return progress[id];
+    },
+    all: () => progress,
+  };
+
+  // IndexedDB pour les fichiers MIDI importés.
+  let dbp = null;
+  function db() {
+    if (!dbp)
+      dbp = new Promise((res, rej) => {
+        const r = indexedDB.open('pianissimo', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('songs', { keyPath: 'id' });
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      });
+    return dbp;
+  }
+  async function tx(mode, fn) {
+    const d = await db();
+    return new Promise((res, rej) => {
+      const t = d.transaction('songs', mode);
+      const st = t.objectStore('songs');
+      const out = fn(st);
+      t.oncomplete = () => res(out && out.result !== undefined ? out.result : out);
+      t.onerror = () => rej(t.error);
+    });
+  }
+  PA.store = {
+    list: () => tx('readonly', (s) => s.getAll()),
+    put: (song) => tx('readwrite', (s) => s.put(song)),
+    remove: (id) => tx('readwrite', (s) => s.delete(id)),
+  };
+})();
