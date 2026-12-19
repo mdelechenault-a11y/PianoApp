@@ -82,7 +82,7 @@
     phrase(2, false);
     phrase(50, true);
     const g = grid(ev, 66);
-    return make({ title: 'Lettre à Élise (thème)', composer: 'Beethoven', bpm: 66, num: 3, den: 8, pickup: 0.5, hands: g, level: 'Intermédiaire' });
+    return make({ title: 'Lettre à Élise (thème)', composer: 'L. van Beethoven', bpm: 66, num: 3, den: 8, pickup: 0.5, hands: g, level: 'Intermédiaire' });
   }
 
   function bachPrelude() {
@@ -121,7 +121,7 @@
       },
     }),
     () => make({
-      title: 'Ode à la joie', composer: 'Beethoven', bpm: 100, level: 'Débutant',
+      title: 'Ode à la joie', composer: 'L. van Beethoven', bpm: 100, level: 'Débutant',
       hands: {
         R: 'E4:1 E4:1 F4:1 G4:1 | G4:1 F4:1 E4:1 D4:1 | C4:1 C4:1 D4:1 E4:1 | E4:1.5 D4:0.5 D4:2 | E4:1 E4:1 F4:1 G4:1 | G4:1 F4:1 E4:1 D4:1 | C4:1 C4:1 D4:1 E4:1 | D4:1.5 C4:0.5 C4:2',
         L: 'C3:4 | G2:4 | C3:4 | G2:4 | C3:4 | G2:4 | C3:4 | G2:2 C3:2',
@@ -149,6 +149,7 @@
         title: s.title,
         composer: s.composer,
         level: s.level,
+        tags: [s.composer === 'Traditionnel' ? 'Comptines' : 'Classique'],
         parsed: s.parsed,
         hands: { 0: 'R', 1: 'L' },
       };

@@ -82,13 +82,150 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 /* ---------- Bibliothèque ---------- */
 .lib-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; }
 .hero { max-width: 760px; }
-#libSearch { min-width: 260px; }
-.song-list { display: grid; gap: .6rem; }
-.card.song { display: flex; align-items: center; gap: 1rem; padding: .7rem 1rem; }
-.song-main { flex: 1; min-width: 0; }
-.song-title { font-weight: 600; }
-.song-score { color: var(--accent2); font-size: .9rem; }
-.song-actions { display: flex; gap: .4rem; }
+.hero h1 { font-family: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif; font-weight: 600; font-size: 1.9rem; letter-spacing: -.01em; }
+
+/* barre de recherche (reste visible en défilant) */
+.lib-bar {
+  position: sticky; top: -1rem; z-index: 5; margin: 1rem -1.5rem 0; padding: .9rem 1.5rem .6rem;
+  background: var(--bg); display: flex; gap: .7rem; align-items: center; flex-wrap: wrap;
+}
+.lib-bar::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 14px; background: linear-gradient(var(--bg), rgba(11,13,20,0)); pointer-events: none; }
+.lib-search {
+  flex: 1 1 320px; display: flex; align-items: center; gap: .55rem; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 12px; padding: 0 .8rem; transition: border-color .15s, box-shadow .15s;
+}
+.lib-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79,180,255,.18); }
+.lib-search input { flex: 1; border: 0; background: none; padding: .7rem 0; font-size: 1rem; outline: none; min-width: 0; }
+.lib-search kbd { font: .75rem ui-monospace, monospace; color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 0 .4rem; }
+.seg { display: flex; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 3px; gap: 2px; }
+.seg button {
+  display: flex; align-items: center; gap: .4rem; background: none; border: 0; color: var(--muted); font: inherit; font-size: .88rem;
+  padding: .45rem .7rem; border-radius: 9px; cursor: pointer;
+}
+.seg button svg { width: 17px; height: 17px; fill: currentColor; }
+.seg button:hover { color: var(--text); }
+.seg button.on { background: var(--panel2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+.seg button.on svg { fill: var(--accent); }
+.lib-sort { display: flex; align-items: center; gap: .4rem; }
+.lib-sort select { padding: .55rem .5rem; border-radius: 10px; }
+
+/* filtres */
+.lib-filters { display: flex; flex-wrap: wrap; gap: .5rem 1.4rem; margin: .3rem 0 .2rem; }
+.fgroup { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.flabel { font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.fopts { display: flex; gap: .3rem; flex-wrap: wrap; align-items: center; }
+.pill { display: inline-flex; align-items: center; gap: .35rem; }
+.pill .n { font-size: .72rem; color: var(--muted); background: rgba(255,255,255,.06); border-radius: 99px; padding: 0 .38rem; }
+.pill.on .n { color: #08111c; background: rgba(0,0,0,.14); }
+.pill.empty { opacity: .45; }
+.pill .lvl { font-size: inherit; }
+.pill.on .lvl, .pill.on .lvl i { color: inherit; }
+.fsel { border-radius: 99px; padding: .22rem .6rem; font-size: .85rem; }
+.fsel.on { border-color: var(--accent); color: var(--accent); }
+.lib-summary { display: flex; align-items: center; gap: .7rem; min-height: 2rem; margin-top: .3rem; font-size: .9rem; }
+.lib-empty { text-align: center; padding: 3rem 1rem; color: var(--muted); }
+.lib-empty .big { font-size: 2.5rem; opacity: .6; }
+.lib-sec h2 { display: flex; align-items: baseline; gap: .55rem; font-family: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif; font-size: 1.3rem; font-weight: 600; }
+.lib-sec h2 .count:empty { display: none; }
+.lib-sec h2 .muted { font-family: system-ui, sans-serif; font-weight: 400; }
+.lib-sec h2 .count { font: 600 .75rem system-ui, sans-serif; color: var(--muted); background: var(--panel2); border-radius: 99px; padding: .05rem .5rem; }
+mark { background: rgba(255,209,102,.28); color: inherit; border-radius: 3px; padding: 0 1px; }
+
+/* niveaux : pastilles de difficulté */
+.lvl { display: inline-flex; align-items: center; gap: .35rem; font-size: .78rem; color: var(--muted); white-space: nowrap; }
+.lvl i { font-style: normal; font-size: .55rem; letter-spacing: 1px; }
+.lvl i b { font-weight: normal; opacity: .25; }
+.lvl.lv0 i { color: #3ddc84; } .lvl.lv1 i { color: #4fd1c5; } .lvl.lv2 i { color: #ffd166; } .lvl.lv3 i { color: #ff7a90; }
+
+/* ---------- vue Cartes ---------- */
+.songs { display: grid; gap: 1.1rem; }
+.songs.v-cards { grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); }
+.songs.v-grid { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: .7rem; }
+.songs.v-list { gap: 0; }
+.songs .card.song { padding: 0; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; transition: transform .18s, border-color .18s, box-shadow .18s; outline: none; }
+.songs .card.song:hover, .songs .card.song:focus-visible { transform: translateY(-3px); border-color: hsl(var(--h) 55% 45%); box-shadow: 0 14px 34px -12px hsl(var(--h) 70% 30% / .7); }
+.cover {
+  position: relative; aspect-ratio: 5 / 3; overflow: hidden;
+  background: radial-gradient(120% 90% at 85% 0%, hsl(calc(var(--h) + 35) 60% 32%), transparent 60%), linear-gradient(150deg, hsl(var(--h) 48% 26%), hsl(calc(var(--h) + 25) 55% 11%));
+}
+.cover .roll { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cover::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 45%, rgba(5,7,12,.82)); pointer-events: none; }
+.cover-name {
+  position: absolute; left: .8rem; bottom: .45rem; z-index: 1; font-family: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  font-style: italic; font-size: 1.55rem; line-height: 1; color: #fff; opacity: .92; text-shadow: 0 2px 12px rgba(0,0,0,.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(100% - 4.5rem);
+}
+.cover-badges { position: absolute; top: .55rem; left: .55rem; display: flex; gap: .3rem; z-index: 1; }
+.chip { font-size: .74rem; background: rgba(5,7,12,.62); backdrop-filter: blur(6px); color: #fff; border-radius: 99px; padding: .12rem .5rem; }
+.chip.gold { color: var(--accent2); }
+.card-tools { position: absolute; top: .45rem; right: .45rem; z-index: 2; display: flex; gap: .2rem; opacity: 0; transition: opacity .15s; }
+.card-tools .btn { background: rgba(5,7,12,.62); backdrop-filter: blur(6px); border-color: transparent; }
+.card.song:hover .card-tools, .card.song:focus-within .card-tools { opacity: 1; }
+.play-fab {
+  position: absolute; right: .7rem; bottom: .6rem; z-index: 2; width: 2.9rem; height: 2.9rem; border-radius: 50%; border: 0; cursor: pointer;
+  background: var(--accent); color: #08111c; font-size: 1.05rem; padding-left: 3px; box-shadow: 0 6px 18px rgba(0,0,0,.45);
+  transform: translateY(6px) scale(.9); opacity: .0; transition: transform .18s, opacity .18s;
+}
+.play-fab:disabled { background: var(--panel2); color: var(--muted); }
+.card.song:hover .play-fab, .card.song:focus-within .play-fab { transform: none; opacity: 1; }
+.s-body { padding: .75rem .9rem .8rem; display: flex; flex-direction: column; gap: .2rem; flex: 1; }
+.s-body .song-title { font-family: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif; font-size: 1.07rem; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.s-artist { color: var(--muted); font-size: .88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.s-meta { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .35rem; }
+.dur { font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.s-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: .5rem; margin-top: auto; padding-top: .4rem; }
+.src { font-size: .72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.s-foot .tags { flex: none; }
+.s-err { color: var(--bad); font-size: .8rem; }
+.import-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem; text-align: center; min-height: 130px;
+  background: none; border: 2px dashed var(--line); border-radius: var(--radius); color: var(--text); font: inherit; cursor: pointer; padding: 1rem;
+}
+.import-tile:hover { border-color: var(--accent); background: rgba(79,180,255,.05); }
+.import-tile .plus { font-size: 2rem; color: var(--accent); line-height: 1; }
+
+/* ---------- vue Grille compacte ---------- */
+.v-grid .cover { aspect-ratio: 16 / 7; }
+.v-grid .cover-name { font-size: 1.05rem; }
+.v-grid .cover::after { background: linear-gradient(transparent 15%, rgba(5,7,12,.88)); }
+.v-grid .play-fab { width: 2.2rem; height: 2.2rem; font-size: .85rem; right: .5rem; bottom: .4rem; }
+.v-grid .s-body { padding: .5rem .65rem .6rem; }
+.v-grid .s-body .song-title { font-size: .93rem; }
+.v-grid .s-artist { font-size: .8rem; }
+.v-grid .s-foot, .v-grid .s-meta .dur { display: none; }
+.v-grid .import-tile { min-height: 140px; }
+
+/* ---------- vue Liste ---------- */
+.v-list .list-head, .v-list .row-song {
+  display: grid; grid-template-columns: 52px minmax(0, 2.4fr) minmax(0, 1.3fr) 150px 80px 70px 150px; align-items: center; gap: .9rem;
+}
+.v-list .list-head { padding: 0 .8rem .35rem; border-bottom: 1px solid var(--line); }
+.list-head .lh { background: none; border: 0; padding: 0; color: var(--muted); font: inherit; font-size: .72rem; text-transform: uppercase; letter-spacing: .07em; text-align: left; cursor: pointer; }
+.list-head .lh:hover, .list-head .lh.on { color: var(--text); }
+.songs.v-list .card.song.row-song { flex-direction: row; display: grid; padding: .45rem .8rem; border-radius: 0; border-width: 0 0 1px; background: none; }
+.songs.v-list .card.song.row-song:hover, .songs.v-list .card.song.row-song:focus-visible { transform: none; box-shadow: none; background: var(--panel); border-color: var(--line); }
+.thumb { width: 52px; height: 40px; border-radius: 7px; overflow: hidden; position: relative; background: linear-gradient(150deg, hsl(var(--h) 48% 28%), hsl(calc(var(--h) + 25) 55% 12%)); }
+.thumb .roll { position: absolute; inset: 0; width: 100%; height: 100%; }
+.row-song .song-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-song .tags { margin-top: .1rem; }
+.row-song .sub { display: none; color: var(--muted); font-size: .82rem; gap: .5rem; align-items: center; }
+.c-artist { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c-dur { color: var(--muted); font-variant-numeric: tabular-nums; font-size: .9rem; }
+.c-best { color: var(--accent2); font-size: .9rem; white-space: nowrap; }
+.c-act { display: flex; gap: .2rem; justify-content: flex-end; align-items: center; }
+@media (max-width: 860px) {
+  .v-list .list-head, .v-list .row-song { grid-template-columns: 44px minmax(0, 1fr) auto; }
+  .v-list .c-artist, .v-list .c-level, .v-list .c-dur, .v-list .c-best, .v-list .list-head .lh:not(.c-title) { display: none; }
+  .thumb { width: 44px; height: 34px; }
+  .row-song .sub { display: flex; }
+  .row-song .tags { display: none; }
+  .lib-search { flex-basis: 100%; }
+  .lib-sort { margin-left: auto; }
+  .seg button span { display: none; }
+}
+/* écrans tactiles : pas de survol, on montre le bouton lecture et les outils */
+@media (hover: none) {
+  .play-fab, .card-tools { opacity: 1; transform: none; }
+}
 .sources { margin-top: 1.5rem; }
 .sources li { margin: .4rem 0; }
 .drop-overlay {

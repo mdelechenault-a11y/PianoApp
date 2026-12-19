@@ -31,7 +31,11 @@ On peut aussi toucher ou cliquer le clavier à l'écran ; plusieurs doigts sont 
 ### 📚 Morceaux
 - Import de fichiers **MIDI** (.mid) et de partitions **MusicXML** (.musicxml, .xml, .mxl compressé), par bouton ou glisser-déposer.
 - Choix des pistes : main droite, main gauche, les deux (partage au Do central), accompagnement joué par l'appli, batterie, ou ignorée.
-- **Dossiers** (étiquettes) et **niveaux** pour classer ses morceaux, avec des filtres.
+- **Bibliothèque en cartes, grille compacte ou liste**. Chaque carte montre un aperçu des premières notes du morceau.
+  - Recherche instantanée sur le titre, le compositeur ou l'artiste, et le dossier, sans tenir compte des accents. Touche « / » pour y aller directement.
+  - Filtres : provenance, niveau, compositeur, dossier, format (partition ou MIDI), avec le nombre de morceaux pour chaque choix.
+  - Tri : niveau, titre, compositeur, durée, joués récemment, meilleur score, ajoutés récemment.
+- **Dossiers** (étiquettes) et **niveaux** pour classer ses morceaux.
 - **24 morceaux inclus**, classés du plus facile au plus difficile :
   - 6 airs et pièces simples (Au clair de la lune, Ode à la joie, Menuet en Sol…) ;
   - 15 pièces classiques du **Mutopia Project** : Schumann, Bach, Burgmüller, Chopin (Préludes n° 4 et 7), Satie (Gymnopédie n° 1), Beethoven (Lettre à Élise, Sonate « Clair de lune »), Mozart (Rondo alla turca), Debussy (Première Arabesque, Clair de lune) ;
@@ -117,7 +121,8 @@ Pur HTML, CSS et JavaScript, sans compilation. Seule dépendance : [OpenSheetMus
 | `js/play-view.js` | Écran « Jouer » |
 | `js/lessons.js`, `js/lessons-extra.js` | Contenu du parcours d'apprentissage |
 | `js/learn-view.js` | Moteur des exercices (notes, accords, choix, rythme, chrono) |
-| `js/app.js` | Navigation, bibliothèque, import, réglages |
+| `js/app.js` | Navigation, import, réglages |
+| `js/library-view.js` | Bibliothèque : cartes / grille / liste, recherche, filtres, tri |
 | `sw.js`, `manifest.webmanifest` | Application installable et hors connexion |
 
 Quand tu modifies un fichier, change `VERSION` dans `sw.js` pour que les appareils récupèrent la nouvelle version.

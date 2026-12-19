@@ -28,6 +28,8 @@
     dailyGoal: 15, // minutes
     showGrid: true, // symboles d'accords à côté des notes qui tombent
     drumsMuted: false,
+    libView: 'cards', // cards | grid | list
+    libSort: 'level',
     engraved: true, // partition gravée pour les fichiers MusicXML
   };
   let values = {};

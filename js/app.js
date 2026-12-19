@@ -132,64 +132,10 @@
     toast({ full: 'Version complète', melody: 'Version simplifiée : mélodie seule', melodyBass: 'Version simplifiée : mélodie + basse' }[e.simplify || 'full']);
   };
 
-  // Filtres : dossiers (étiquettes) et niveaux.
-  let filter = { tag: '', level: '' };
+  // Bibliothèque : voir library-view.js (recherche, filtres, cartes / grille / liste).
   const tagsOf = (e) => e.tags || [];
-  function renderFilters() {
-    const tags = new Set(), levels = new Set();
-    app.songs.forEach((e) => {
-      tagsOf(e).forEach((t) => tags.add(t));
-      if (e.level) levels.add(e.level);
-    });
-    if (filter.tag && !tags.has(filter.tag)) filter.tag = '';
-    if (filter.level && !levels.has(filter.level)) filter.level = '';
-    const order = ['Débutant', 'Débutant +', 'Intermédiaire', 'Avancé'];
-    const rank = (x) => (order.indexOf(x) < 0 ? 99 : order.indexOf(x));
-    const lv = [...levels].sort((a, b) => rank(a) - rank(b));
-    const box = $('#libFilters');
-    if (!tags.size && !lv.length) return (box.innerHTML = '');
-    box.innerHTML = `<span class="muted small">Dossiers :</span><button class="pill${!filter.tag ? ' on' : ''}" data-tag="">Tous</button>${[...tags].sort().map((t) => `<button class="pill${filter.tag === t ? ' on' : ''}" data-tag="${esc(t)}">📁 ${esc(t)}</button>`).join('')}
-      ${lv.length ? `<span class="muted small sep">Niveau :</span><button class="pill${!filter.level ? ' on' : ''}" data-level="">Tous</button>${lv.map((l) => `<button class="pill${filter.level === l ? ' on' : ''}" data-level="${esc(l)}">${esc(l)}</button>`).join('')}` : ''}`;
-    box.querySelectorAll('[data-tag]').forEach((b) => (b.onclick = () => {
-      filter.tag = b.dataset.tag;
-      renderLibrary();
-    }));
-    box.querySelectorAll('[data-level]').forEach((b) => (b.onclick = () => {
-      filter.level = b.dataset.level;
-      renderLibrary();
-    }));
-  }
-  function renderLibrary() {
-    const q = ($('#libSearch').value || '').toLowerCase();
-    const card = (e) => {
-      const p = PA.progress.get('song:' + e.id);
-      const dur = e.parsed ? fmtTime(e.parsed.duration) : '';
-      return `<div class="card song" data-id="${e.id}">
-        <div class="song-main"><div class="song-title">${esc(e.title)}</div>
-        <div class="muted small">${esc(e.composer || '')}${e.level ? ' · ' + e.level : ''}${dur ? ' · ' + dur : ''}${e.kind === 'musicxml' ? ' · 🎼 vraie partition' : ''}${e.error ? ' · ⚠ ' + esc(e.error) : ''}${e.source ? ` · <span title="${esc(e.license || '')}">source : ${e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.source)}</a>` : esc(e.source)}</span>` : ''}</div>
-        ${tagsOf(e).length ? `<div class="tags">${tagsOf(e).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}</div>
-        <div class="song-score">${p ? `<span title="Meilleur score">🏆 ${p.best} %</span>` : ''}</div>
-        <div class="song-actions">
-          <button class="btn primary" data-act="play" ${e.error ? 'disabled' : ''}>▶ Jouer</button>
-          ${e.builtin && !e.library ? '' : '<button class="btn" data-act="tracks" title="Choisir les mains, le niveau, les dossiers">🎚 Pistes</button>'}${e.builtin ? '' : '<button class="btn ghost" data-act="del" title="Supprimer">🗑</button>'}
-        </div></div>`;
-    };
-    renderFilters();
-    const match = (e) => (!q || (e.title + ' ' + (e.composer || '') + ' ' + tagsOf(e).join(' ')).toLowerCase().includes(q)) && (!filter.tag || tagsOf(e).includes(filter.tag)) && (!filter.level || e.level === filter.level);
-    const mine = app.songs.filter((s) => !s.builtin && match(s));
-    const builtin = app.songs.filter((s) => s.builtin && match(s));
-    $('#libMine').innerHTML = mine.length ? mine.map(card).join('') : filter.tag || filter.level || q ? '<p class="muted">Aucun morceau ne correspond.</p>' : `<p class="muted">Aucun morceau importé pour l’instant. Glisse un fichier <b>.mid</b> ou <b>.musicxml</b> ici ou clique sur « Importer ».</p>`;
-    $('#libBuiltin').innerHTML = builtin.map(card).join('');
-    document.querySelectorAll('.card.song [data-act]').forEach((b) => {
-      const id = b.closest('.card').dataset.id;
-      b.onclick = () => {
-        const act = b.dataset.act;
-        if (act === 'play') playSong(id);
-        else if (act === 'tracks') app.editTracks(id);
-        else if (act === 'del') deleteSong(id);
-      };
-    });
-  }
+  const renderLibrary = () => PA.libView.render();
+  app.deleteSong = (id) => deleteSong(id);
   app.playSong = playSong;
   function playSong(id) {
     const e = app.songs.find((s) => s.id === id);
@@ -233,7 +179,7 @@
           kind: isXml ? 'musicxml' : 'midi',
           added: Date.now(),
           hands: PA.guessHands(parsed),
-          tags: filter.tag ? [filter.tag] : [],
+          tags: PA.libView.state.tag ? [PA.libView.state.tag] : [],
         };
         await PA.store.put(entry);
         entry.parsed = parsed;
@@ -487,7 +433,7 @@
       importFiles([...e.target.files]);
       e.target.value = '';
     };
-    $('#libSearch').oninput = renderLibrary;
+    PA.libView.init();
     // Glisser-déposer partout dans la fenêtre.
     window.addEventListener('dragover', (e) => {
       e.preventDefault();
