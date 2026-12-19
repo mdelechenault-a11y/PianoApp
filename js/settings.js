@@ -12,6 +12,7 @@
     audioSink: '',
     piano: 'grand', // grand (piano acoustique échantillonné) | synth
     pedalNoise: true, // bruit de la pédale de sustain
+    relNoise: false, // bruit des étouffoirs quand on relâche une touche
     volume: 0.8,
     range: 'auto', // auto | 88 | 61
     noteLabels: true,

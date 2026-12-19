@@ -331,11 +331,12 @@
     v.g.gain.setTargetAtTime(0, now, r);
     v.nodes.forEach((n) => n.stop && n.stop(now + r * 8));
     // bruit de l'étouffoir qui retombe
-    if (rel == null && v.sampled && piano.rel.has(v.midi) && v.midi < NO_DAMPER) {
+    if (rel == null && v.sampled && S.get('relNoise') && piano.rel.has(v.midi) && v.midi < NO_DAMPER) {
       const src = A.ctx.createBufferSource();
       src.buffer = piano.rel.get(v.midi);
       const g = A.ctx.createGain();
-      g.gain.value = 0.05 + 0.1 * (v.vel / 127);
+      // discret : bien en dessous de la note (l'enregistrement est surtout un choc grave)
+      g.gain.value = 0.012 + 0.025 * (v.vel / 127);
       src.connect(g).connect(A.master);
       src.start(now);
     }

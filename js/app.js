@@ -270,6 +270,7 @@
     $('#setEcho').checked = S.get('echoUser');
     $('#setSound').value = S.get('piano');
     $('#setPedalNoise').checked = S.get('pedalNoise');
+    $('#setRelNoise').checked = S.get('relNoise');
     $('#setVolume').value = Math.round(S.get('volume') * 100);
     $('#setReverb').value = Math.round(S.get('reverb') * 100);
     $('#setLatency').value = S.get('latency');
@@ -321,6 +322,7 @@
       sampleStateText();
     };
     $('#setPedalNoise').onchange = (e) => S.set('pedalNoise', e.target.checked);
+    $('#setRelNoise').onchange = (e) => S.set('relNoise', e.target.checked);
     // petite phrase pour juger du son : nuances différentes, grave et aigu, pédale
     $('#setSoundTest').onclick = () => {
       PA.audio.ensure();

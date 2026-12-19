@@ -175,6 +175,7 @@ Comment le son est rendu :
 - les deux nuances les plus proches de la force de frappe sont mélangées ;
 - sous la nuance la plus douce, le son est assourdi, comme un marteau qui frappe moins fort ;
 - les étouffoirs arrêtent plus lentement les cordes graves, et les cordes les plus aiguës n'en ont pas ;
+- le bruit des étouffoirs qui retombent (touche relâchée) est coupé par défaut, car il donnait un bruit sourd devant chaque note en jeu lié ; on peut le remettre, discret, dans les réglages ;
 - sur tablette, le son passe en mono pour économiser la mémoire ;
 - la réverbération de salle est générée par l'appli.
 
