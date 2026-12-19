@@ -51,6 +51,10 @@
       <div id="libFilters" class="lib-filters"></div>
       <div id="libSummary" class="lib-summary"></div>
       <div id="libEmpty" class="lib-empty" hidden></div>
+      <section class="lib-sec" id="secFav" hidden>
+        <h2>⭐ Favoris <span class="count" id="cntFav"></span></h2>
+        <div id="libFav" class="songs v-cards"></div>
+      </section>
       <section class="lib-sec" id="secMine">
         <h2>Mes morceaux <span class="count" id="cntMine"></span></h2>
         <div id="libMine" class="songs v-cards"></div>
@@ -82,6 +86,7 @@
           <button class="btn icon" id="pBack" title="Mesure précédente">⏪</button>
           <button class="btn icon primary" id="pPlay" title="Lecture (espace)">▶</button>
         </div>
+        <div class="group song-only"><button class="fav-btn inline" id="pFav" title="Ajouter aux favoris">☆</button></div>
         <div class="group song-title-bar"><b id="pTitle">Jeu libre</b><span id="pStats" class="muted small"></span></div>
         <div class="group song-only" id="pMode">
           <button data-mode="listen" title="L’appli joue tout le morceau">👂 Écouter</button>

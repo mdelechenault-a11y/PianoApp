@@ -207,6 +207,22 @@
       $('#pLoopTo').value = barNumber(ib);
     }
     $('#pTitle').textContent = s ? s.title + (s.composer ? ' — ' + s.composer : '') : 'Jeu libre';
+    // étoile des favoris (pas pour les exercices générés)
+    const canFav = !!(s && !s.generated && !s.jam && PA.app.songs && PA.app.songs.some((x) => x.id === s.id));
+    $('#pFav').hidden = !canFav;
+    if (canFav) {
+      const on = PA.favorites.has(s.id);
+      $('#pFav').textContent = on ? '★' : '☆';
+      $('#pFav').classList.toggle('on', on);
+      $('#pFav').title = on ? 'Retirer des favoris' : 'Ajouter aux favoris';
+      $('#pFav').onclick = () => {
+        const now = PA.favorites.toggle(s.id);
+        $('#pFav').textContent = now ? '★' : '☆';
+        $('#pFav').classList.toggle('on', now);
+        $('#pFav').title = now ? 'Retirer des favoris' : 'Ajouter aux favoris';
+        PA.app.toast(now ? '⭐ Ajouté aux favoris' : 'Retiré des favoris', 1500);
+      };
+    }
     const view = document.querySelector('#view-play');
     view.classList.toggle('free', !s);
     view.classList.toggle('jam', !!(s && s.jam));

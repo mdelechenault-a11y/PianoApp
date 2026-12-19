@@ -183,6 +183,22 @@ mark { background: rgba(255,209,102,.28); color: inherit; border-radius: 3px; pa
 .import-tile:hover { border-color: var(--accent); background: rgba(79,180,255,.05); }
 .import-tile .plus { font-size: 2rem; color: var(--accent); line-height: 1; }
 
+/* favoris */
+.fav-btn {
+  position: absolute; top: .4rem; right: .45rem; z-index: 3; width: 2rem; height: 2rem; border-radius: 50%; border: 0; cursor: pointer;
+  background: rgba(5,7,12,.55); backdrop-filter: blur(6px); color: #fff; font-size: 1.1rem; line-height: 1; display: grid; place-items: center;
+  opacity: 0; transition: opacity .15s, transform .15s, color .15s;
+}
+.fav-btn:hover { transform: scale(1.15); }
+.fav-btn.on { color: var(--accent2); opacity: 1; text-shadow: 0 0 10px rgba(255,209,102,.55); }
+.card.song:hover .fav-btn, .card.song:focus-within .fav-btn { opacity: 1; }
+.cover .card-tools { right: 2.75rem; }
+.c-fav .fav-btn, .fav-btn.inline { position: static; opacity: 1; background: none; backdrop-filter: none; color: var(--muted); width: 1.9rem; height: 1.9rem; }
+.c-fav .fav-btn.on, .fav-btn.inline.on { color: var(--accent2); }
+.fav-btn.inline { font-size: 1.35rem; }
+#secFav h2 { color: var(--accent2); }
+@media (hover: none) { .fav-btn { opacity: 1; } }
+
 /* catalogue en ligne */
 .card.song.online .cover { background: radial-gradient(120% 90% at 85% 0%, hsl(calc(var(--h) + 35) 35% 30%), transparent 60%), linear-gradient(150deg, hsl(var(--h) 30% 22%), hsl(calc(var(--h) + 25) 35% 10%)); }
 .chip.okc, .tag.okc { color: var(--ok); }
@@ -211,7 +227,7 @@ mark { background: rgba(255,209,102,.28); color: inherit; border-radius: 3px; pa
 
 /* ---------- vue Liste ---------- */
 .v-list .list-head, .v-list .row-song {
-  display: grid; grid-template-columns: 52px minmax(0, 2.4fr) minmax(0, 1.3fr) 150px 80px 70px 150px; align-items: center; gap: .9rem;
+  display: grid; grid-template-columns: 26px 52px minmax(0, 2.4fr) minmax(0, 1.3fr) 150px 80px 70px 150px; align-items: center; gap: .9rem;
 }
 .v-list .list-head { padding: 0 .8rem .35rem; border-bottom: 1px solid var(--line); }
 .list-head .lh { background: none; border: 0; padding: 0; color: var(--muted); font: inherit; font-size: .72rem; text-transform: uppercase; letter-spacing: .07em; text-align: left; cursor: pointer; }
@@ -228,7 +244,7 @@ mark { background: rgba(255,209,102,.28); color: inherit; border-radius: 3px; pa
 .c-best { color: var(--accent2); font-size: .9rem; white-space: nowrap; }
 .c-act { display: flex; gap: .2rem; justify-content: flex-end; align-items: center; }
 @media (max-width: 860px) {
-  .v-list .list-head, .v-list .row-song { grid-template-columns: 44px minmax(0, 1fr) auto; }
+  .v-list .list-head, .v-list .row-song { grid-template-columns: 26px 44px minmax(0, 1fr) auto; }
   .v-list .c-artist, .v-list .c-level, .v-list .c-dur, .v-list .c-best, .v-list .list-head .lh:not(.c-title) { display: none; }
   .thumb { width: 44px; height: 34px; }
   .row-song .sub { display: flex; }

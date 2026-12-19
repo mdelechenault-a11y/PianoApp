@@ -39,6 +39,11 @@ On peut aussi toucher ou cliquer le clavier à l'écran ; plusieurs doigts sont 
   - Ils apparaissent dans la recherche, à la suite de tes morceaux, ou via le filtre « 🌐 En ligne ».
   - Pour chacun : 🔊 écouter le début, ⬇ télécharger et jouer, ou ＋ ajouter à « Mes morceaux » (dossier « Catalogue »).
   - Le niveau est estimé à partir du fichier.
+- **Favoris** :
+  - une étoile ☆ sur chaque morceau, dans les cartes, la liste ou l'écran de jeu (touche « f » sur une carte sélectionnée) ;
+  - les favoris s'affichent en tête de la bibliothèque, et le filtre « ⭐ Favoris » ne montre qu'eux ;
+  - un morceau du catalogue en ligne mis en favori le reste une fois téléchargé ;
+  - les favoris sont inclus dans la sauvegarde.
 - **Dossiers** (étiquettes) et **niveaux** pour classer ses morceaux.
 - **24 morceaux inclus**, classés du plus facile au plus difficile :
   - 6 airs et pièces simples (Au clair de la lune, Ode à la joie, Menuet en Sol…) ;

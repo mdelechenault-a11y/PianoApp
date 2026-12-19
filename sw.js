@@ -1,6 +1,6 @@
 // Service worker : l'appli fonctionne hors connexion une fois ouverte.
 // Changer VERSION à chaque mise à jour pour renouveler le cache.
-const VERSION = 'pianissimo-v8';
+const VERSION = 'pianissimo-v9';
 const SAMPLES = 'pianissimo-samples-v1';
 const AUDIO = 'pianissimo-piano-v1'; // échantillons du piano : gardés d'une version à l'autre
 const SHELL = [

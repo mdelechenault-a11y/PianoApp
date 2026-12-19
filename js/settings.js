@@ -73,6 +73,32 @@
       localStorage.setItem(PKEY, JSON.stringify(progress));
     },
   };
+  // Favoris : identifiants des morceaux mis en avant (étoile).
+  const FKEY = 'pianissimo.favorites.v1';
+  let favs;
+  try {
+    favs = new Set(JSON.parse(localStorage.getItem(FKEY) || '[]'));
+  } catch (e) {
+    favs = new Set();
+  }
+  const saveFavs = () => localStorage.setItem(FKEY, JSON.stringify([...favs]));
+  PA.favorites = {
+    has: (id) => favs.has(id),
+    set(id, on) {
+      if (on) favs.add(id);
+      else favs.delete(id);
+      saveFavs();
+      return on;
+    },
+    toggle(id) {
+      return this.set(id, !favs.has(id));
+    },
+    all: () => [...favs],
+    merge(list) {
+      (list || []).forEach((id) => favs.add(id));
+      saveFavs();
+    },
+  };
   PA.settings.all = () => Object.assign({}, values);
   PA.settings.replaceAll = (v) => {
     values = v || {};

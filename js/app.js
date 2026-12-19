@@ -150,6 +150,7 @@
     if (!e || !confirm('Supprimer « ' + e.title + ' » de ta bibliothèque ?')) return;
     await PA.store.remove(id);
     app.songs = app.songs.filter((s) => s.id !== id);
+    PA.favorites.set(id, false);
     renderLibrary();
   }
 
