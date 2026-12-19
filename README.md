@@ -42,7 +42,8 @@ On peut aussi toucher ou cliquer le clavier à l'écran ; plusieurs doigts sont 
 - **Doigtés et mains** :
   - les doigtés écrits sur une partition MusicXML sont gardés ; les autres sont calculés par l'appli. Les fichiers MIDI n'en contiennent jamais ;
   - les numéros de doigts (1 = pouce … 5 = auriculaire) s'affichent sur les notes qui tombent et sur la partition : en or quand ils viennent de la partition, en blanc quand ils sont calculés ;
-  - le bouton « ✋ Mains » dessine les deux mains vues de dessus, à la taille des touches : les doigts qui jouent sont enfoncés sur leur touche (halo de couleur), ceux qui vont jouer se placent déjà au-dessus de la leur, les autres restent au naturel ;
+  - le bouton « ✋ Mains » affiche deux **vraies mains en 3D** (modèle articulé à 25 articulations, éclairé, avec ombres), vues comme assis au piano. Chaque doigt est placé sur sa touche par cinématique inverse. Sur un appareil trop lent ou sans WebGL, l'appli repasse automatiquement au dessin 2D (réglable : Réglages → Rendu des mains) ;
+  - les mains ont la taille réelle des touches : les doigts qui jouent sont enfoncés sur leur touche (halo de couleur), ceux qui vont jouer se placent déjà au-dessus de la leur, les autres restent au naturel ;
   - les mains suivent le morceau : la paume tourne vers l'épaule quand la main s'éloigne, le pouce passe sous la main dans les gammes, et quand les mains se croisent, celle qui croise passe par-dessus l'autre. La teinte de peau se règle dans les Réglages ;
   - le calcul (`js/fingering.js`) cherche le doigté le plus confortable sur tout le passage, inspiré du modèle de Parncutt : écarts entre doigts, passage du pouce, touches noires, déplacements de la main.
 - **Favoris** :
@@ -138,7 +139,10 @@ Pur HTML, CSS et JavaScript, sans compilation. Seule dépendance : [OpenSheetMus
 | `js/learn-view.js` | Moteur des exercices (notes, accords, choix, rythme, chrono) |
 | `js/app.js` | Navigation, import, réglages |
 | `js/fingering.js` | Doigtés automatiques |
-| `js/hands.js` | Mains dessinées sur le clavier (pose, croisements, rendu) |
+| `js/hands.js` | Pose des mains (où va chaque doigt, croisements) et dessin 2D de secours |
+| `js/hands3d.js` | Mains en 3D : chargement du modèle, cinématique inverse, rendu three.js |
+| `vendor/three/` | three.js (licence MIT), avec le chargeur glTF |
+| `vendor/hands/` | Modèles de mains articulées WebXR Input Profiles (licence MIT) |
 | `js/library-view.js` | Bibliothèque : cartes / grille / liste, recherche, filtres, tri, catalogue en ligne |
 | `tools/build-catalog.py` | Construit le catalogue en ligne (`catalog/`) |
 | `tools/build-piano.py` | Prépare les échantillons du piano (`audio/piano/`) |
@@ -181,3 +185,15 @@ Les fichiers sont dans `library/`, avec leurs métadonnées dans `library/librar
   - Schumann, *Mélodie* et *Le gai laboureur* : saisie de Philippe Hézaine ;
   - Beethoven, Sonate « Clair de lune » : saisie de Stewart Holmes.
 - **MuseScore** (partitions de la communauté) : les deux Nocturnes de Chopin et l'*Air* de Bach-Siloti. Les œuvres sont du domaine public ; les fichiers ne précisent pas de licence.
+
+## Mains en 3D
+
+Les mains 3D utilisent les modèles de mains articulées du projet [WebXR Input Profiles](https://github.com/immersive-web/webxr-input-profiles) (paquet `@webxr-input-profiles/assets`, licence MIT, © Amazon), affichés avec [three.js](https://threejs.org) (licence MIT). Les deux fichiers sont dans `vendor/` ; `three-hands.min.js` est three.js avec son chargeur glTF et l'environnement d'éclairage, regroupés en un seul fichier avec esbuild.
+
+Comment elles sont posées :
+- la pose de chaque main (où va chaque doigt, quelle main passe dessus quand elles se croisent) est calculée par `js/hands.js` ;
+- `js/hands3d.js` place la main au-dessus des touches, puis plie chaque doigt (trois phalanges, flexions liées comme sur une vraie main) pour que son bout arrive sur la touche ;
+- le modèle d'origine est assez grossier : il est lissé au chargement (subdivision de Loop), avec des ongles, un avant-bras et une manche de la couleur de la main ;
+- la caméra regarde le clavier en biais, comme assis au piano, tout en restant alignée sur le clavier dessiné.
+
+Les mains 3D se chargent à la première utilisation (environ 900 Ko, ensuite en cache hors ligne). En attendant, ou si l'appareil n'a pas WebGL ou est trop lent, c'est le dessin 2D qui s'affiche.

@@ -575,7 +575,13 @@
       const x0 = PA.keyX(L.whites[0]);
       const homes = {};
       Object.entries(s.handHome || {}).forEach(([hd, k]) => (homes[hd] = L.x0 + (k - x0 + 0.5) * L.ww));
-      PA.hands.draw(ctx, { L, kbTop: hitY + 3, kbH: kbH - 3, w, h, targets, state: V.hands, homes, colors: { R: handColor('R'), L: handColor('L') }, skin: S.get('handSkin'), numbers: S.get('showFingers') });
+      const ho = { L, kbTop: hitY + 3, kbH: kbH - 3, w, h, targets, state: V.hands, homes, colors: { R: handColor('R'), L: handColor('L') }, skin: S.get('handSkin'), numbers: S.get('showFingers') };
+      // mains 3D réalistes si possible (chargées à la première utilisation), sinon dessin 2D
+      const H3 = PA.hands3d;
+      const want3d = S.get('handsRender') === '3d' && H3 && !H3.failed && H3.supported();
+      if (want3d && !H3.ready) H3.init();
+      if (want3d && H3.ready) H3.draw(ctx, ho);
+      else PA.hands.draw(ctx, ho);
     }
   }
 

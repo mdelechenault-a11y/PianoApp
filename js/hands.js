@@ -97,7 +97,7 @@
       loc[1] = { x, y: REST[1][1] * 0.94, free: true };
     }
     const tips = [null];
-    for (let f = 1; f <= 5; f++) tips[f] = { ...F.to(loc[f].x, loc[f].y), on: !loc[f].free, press: !!(presses[f] && presses[f].press) };
+    for (let f = 1; f <= 5; f++) tips[f] = { ...F.to(loc[f].x, loc[f].y), on: !loc[f].free, press: !!(presses[f] && presses[f].press), black: !!(presses[f] && presses[f].black) };
     // pouce glissé sous la main (gamme qui monte) ou doigt qui passe par-dessus le pouce
     const tucked = [2, 3, 4, 5].some((f) => loc[1].x > loc[f].x - 0.35);
     return { K, th, tips, tucked };
@@ -364,7 +364,9 @@
     ctx.restore();
   }
   function drawBadge(ctx, lm, f, st, col, s) {
-    const p = ptAt(lm, f === 1 ? 0.66 : 0.6);
+    badge(ctx, ptAt(lm, f === 1 ? 0.66 : 0.6), f, st, col, s);
+  }
+  function badge(ctx, p, f, st, col, s) {
     const r = clamp(s * 0.32, 6.5, 11);
     const press = st.press, on = st.on;
     ctx.save();
@@ -462,7 +464,8 @@
 
   // ---------- Entrée ----------
   // o : { L, kbTop, kbH, w, h, targets, state, homes, colors, skin, numbers }
-  H.draw = function (ctx, o) {
+  // Calcule et lisse la pose des deux mains ; renvoie l'ordre de dessin (main du dessus en dernier).
+  H.update = function (ctx, o) {
     const L = o.L, s = L.ww;
     const dpr = (o.dpr = ctx.getTransform().a || 1);
     PA.hands._dpr = dpr;
@@ -508,6 +511,7 @@
           c.x = lerp(c.x, t.x, kPos);
           c.y = lerp(c.y, t.y, kPos);
           c.on = t.on && !ev.rest;
+          c.black = t.black;
           c.press = lerp(c.press, c.on && t.press ? 1 : 0, kPress);
         }
         // retenir quand la main part vers une autre position (pour savoir qui croise)
@@ -541,13 +545,18 @@
       st.overlap = true;
       order = st.top === 'L' ? ['R', 'L'] : ['L', 'R'];
     } else st.overlap = false;
+    o.raised = st.overlap ? order[1] : null;
+    return order;
+  };
+
+  H.draw = function (ctx, o) {
+    const order = H.update(ctx, o), st = o.state, s = o.s;
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, o.kbTop - 1, o.w, o.h - o.kbTop + 1);
     ctx.clip();
     order.forEach((hd) => st[hd] && st[hd].tips && drawContacts(ctx, st[hd], o.colors[hd], s));
     ctx.lineJoin = 'round';
-    o.raised = st.overlap ? order[1] : null;
     order.forEach((hd) => st[hd] && st[hd].tips && drawHand(ctx, hd, st[hd], o));
     ctx.restore();
   };
@@ -562,4 +571,7 @@
     return out;
   };
   H._solvePose = solvePose;
+  H.badge = badge;
+  H.contacts = drawContacts;
+  H.skinColors = SKINS;
 })();

@@ -34,6 +34,7 @@
     showFingers: true, // numéros des doigts (doigtés)
     showHands: true, // mains dessinées sous le clavier
     handSkin: 'medium', // teinte de peau des mains dessinées
+    handsRender: '3d', // mains en 3D réalistes ('3d') ou dessin simple ('2d')
     engraved: true, // partition gravée pour les fichiers MusicXML
   };
   let values = {};

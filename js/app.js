@@ -281,6 +281,7 @@
     $('#setRH').value = S.get('rhColor');
     $('#setLH').value = S.get('lhColor');
     $('#setSkin').value = S.get('handSkin');
+    $('#setHandsRender').value = S.get('handsRender');
     sampleStateText();
     await renderSinks(false);
   }
@@ -424,6 +425,7 @@
     $('#setRH').onchange = (e) => S.set('rhColor', e.target.value);
     $('#setLH').onchange = (e) => S.set('lhColor', e.target.value);
     $('#setSkin').onchange = (e) => S.set('handSkin', e.target.value);
+    $('#setHandsRender').onchange = (e) => S.set('handsRender', e.target.value);
     $('#setReset').onclick = () => {
       if (confirm('Effacer tous tes scores et ta progression ?')) {
         localStorage.removeItem('pianissimo.progress.v1');
