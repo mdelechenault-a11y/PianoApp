@@ -118,6 +118,7 @@
         <div class="group song-only">
           <button class="btn small" id="pCoachBtn" title="L’entraîneur découpe le morceau en passages : main droite, main gauche, puis deux mains, en accélérant petit à petit">🧑‍🏫 Entraîneur</button>
           <button class="btn small" id="pGridBtn" title="Grille d’accords du morceau">🎸 Grille</button>
+          <button class="btn small" id="pHandsBtn" title="Montrer les mains et les doigts à poser sur le clavier">✋ Mains</button>
         </div>
         <div class="group rec" title="Enregistrer ce que je joue">
           <button class="btn icon small" id="pRec" title="Enregistrer ma prise">⏺</button>
@@ -133,6 +134,8 @@
             <label><input type="checkbox" id="pEngraved"> Vraie partition (fichiers MusicXML)</label>
             <label><input type="checkbox" id="pStaffNames"> Noms des notes sur la partition</label>
             <label><input type="checkbox" id="pShowNames"> Noms des notes qui tombent</label>
+            <label><input type="checkbox" id="pShowFingers"> Doigtés (1 = pouce … 5 = auriculaire)</label>
+            <label><input type="checkbox" id="pShowHands"> Mains sur le clavier</label>
             <label><input type="checkbox" id="pShowChords"> Accords</label>
             <label><input type="checkbox" id="pShowGrid"> Grille d’accords dans les notes qui tombent</label>
             <label><input type="checkbox" id="pMetro"> Métronome</label>
@@ -298,6 +301,7 @@
   <script src="js/stats.js"></script>
   <script src="js/render.js"></script>
   <script src="js/player.js"></script>
+  <script src="js/fingering.js"></script>
   <script src="js/chords.js"></script>
   <script src="js/coach.js"></script>
   <script src="js/musicxml.js"></script>

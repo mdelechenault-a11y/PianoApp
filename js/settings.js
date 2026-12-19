@@ -31,6 +31,8 @@
     drumsMuted: false,
     libView: 'cards', // cards | grid | list
     libSort: 'level',
+    showFingers: true, // numéros des doigts (doigtés)
+    showHands: true, // mains dessinées sous le clavier
     engraved: true, // partition gravée pour les fichiers MusicXML
   };
   let values = {};

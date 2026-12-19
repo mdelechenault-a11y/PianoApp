@@ -39,6 +39,11 @@ On peut aussi toucher ou cliquer le clavier à l'écran ; plusieurs doigts sont 
   - Ils apparaissent dans la recherche, à la suite de tes morceaux, ou via le filtre « 🌐 En ligne ».
   - Pour chacun : 🔊 écouter le début, ⬇ télécharger et jouer, ou ＋ ajouter à « Mes morceaux » (dossier « Catalogue »).
   - Le niveau est estimé à partir du fichier.
+- **Doigtés et mains** :
+  - les doigtés écrits sur une partition MusicXML sont gardés ; les autres sont calculés par l'appli. Les fichiers MIDI n'en contiennent jamais ;
+  - les numéros de doigts (1 = pouce … 5 = auriculaire) s'affichent sur les notes qui tombent et sur la partition : en or quand ils viennent de la partition, en blanc quand ils sont calculés ;
+  - le bouton « ✋ Mains » dessine les deux mains sous le clavier, chaque doigt posé sur la touche qu'il doit jouer ensuite ;
+  - le calcul (`js/fingering.js`) cherche le doigté le plus confortable sur tout le passage, inspiré du modèle de Parncutt : écarts entre doigts, passage du pouce, touches noires, déplacements de la main.
 - **Favoris** :
   - une étoile ☆ sur chaque morceau, dans les cartes, la liste ou l'écran de jeu (touche « f » sur une carte sélectionnée) ;
   - les favoris s'affichent en tête de la bibliothèque, et le filtre « ⭐ Favoris » ne montre qu'eux ;
@@ -131,6 +136,7 @@ Pur HTML, CSS et JavaScript, sans compilation. Seule dépendance : [OpenSheetMus
 | `js/lessons.js`, `js/lessons-extra.js` | Contenu du parcours d'apprentissage |
 | `js/learn-view.js` | Moteur des exercices (notes, accords, choix, rythme, chrono) |
 | `js/app.js` | Navigation, import, réglages |
+| `js/fingering.js` | Doigtés automatiques |
 | `js/library-view.js` | Bibliothèque : cartes / grille / liste, recherche, filtres, tri, catalogue en ligne |
 | `tools/build-catalog.py` | Construit le catalogue en ligne (`catalog/`) |
 | `tools/build-piano.py` | Prépare les échantillons du piano (`audio/piano/`) |
