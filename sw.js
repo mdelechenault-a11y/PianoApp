@@ -1,7 +1,8 @@
 // Service worker : l'appli fonctionne hors connexion une fois ouverte.
 // Changer VERSION à chaque mise à jour pour renouveler le cache.
-const VERSION = 'pianissimo-v7';
+const VERSION = 'pianissimo-v8';
 const SAMPLES = 'pianissimo-samples-v1';
+const AUDIO = 'pianissimo-piano-v1'; // échantillons du piano : gardés d'une version à l'autre
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon.svg',
@@ -16,7 +17,7 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== SAMPLES).map((k) => caches.delete(k)))).then(() => self.clients.claim())
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== SAMPLES && k !== AUDIO).map((k) => caches.delete(k)))).then(() => self.clients.claim())
   );
 });
 
@@ -36,6 +37,17 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (url.origin !== self.location.origin) return;
+  // Échantillons du piano et morceaux du catalogue : ils ne changent pas, cache d'abord.
+  if (/\/audio\/piano\/|\/catalog\/mutopia\//.test(url.pathname)) {
+    e.respondWith(caches.open(AUDIO).then(async (c) => {
+      const hit = await c.match(req);
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res.ok) await c.put(req, res.clone());
+      return res;
+    }));
+    return;
+  }
   // Fichiers de l'appli : réseau d'abord (pour avoir les mises à jour), cache si hors ligne.
   // cache: 'no-cache' : le navigateur vérifie auprès du serveur au lieu de resservir une copie
   // de moins de 10 minutes (GitHub Pages), sinon une mise à jour pouvait rester invisible.

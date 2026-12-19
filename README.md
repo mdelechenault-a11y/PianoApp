@@ -128,6 +128,7 @@ Pur HTML, CSS et JavaScript, sans compilation. Seule dépendance : [OpenSheetMus
 | `js/app.js` | Navigation, import, réglages |
 | `js/library-view.js` | Bibliothèque : cartes / grille / liste, recherche, filtres, tri, catalogue en ligne |
 | `tools/build-catalog.py` | Construit le catalogue en ligne (`catalog/`) |
+| `tools/build-piano.py` | Prépare les échantillons du piano (`audio/piano/`) |
 | `sw.js`, `manifest.webmanifest` | Application installable et hors connexion |
 
 Quand tu modifies un fichier, change `VERSION` dans `sw.js` pour que les appareils récupèrent la nouvelle version.
@@ -141,6 +142,23 @@ Mutopia n'autorise pas une page web externe à télécharger ses fichiers : le n
 `tools/build-catalog.py` construit ce catalogue. Le workflow GitHub `.github/workflows/catalog.yml` le relance chaque lundi et à la demande (onglet *Actions* → *Catalogue en ligne* → *Run workflow*). Il n'enregistre et ne republie le site que si quelque chose a changé.
 
 Les fichiers du catalogue gardent leur licence d'origine (domaine public, CC BY, CC BY-SA), indiquée sur chaque carte avec un lien vers la page Mutopia du morceau.
+
+## Son du piano
+
+Le son par défaut est un vrai piano à queue enregistré : le **Salamander Grand Piano V3** (Yamaha C5) d'Alexander Holm, licence CC BY 3.0. Ce sont les fichiers découpés du projet [Tone Piano](https://github.com/tambien/Piano).
+
+Les fichiers sont dans `audio/piano/` (environ 10 Mo), préparés par `tools/build-piano.py` :
+- 3 nuances enregistrées sur 16, une note sur trois (les autres sont obtenues par transposition) ;
+- les bruits d'étouffoirs et de pédale.
+
+Ils se téléchargent en arrière-plan dès l'ouverture de l'appli, puis restent en cache pour marcher hors ligne. En attendant, un piano de synthèse prend le relais.
+
+Comment le son est rendu :
+- les deux nuances les plus proches de la force de frappe sont mélangées ;
+- sous la nuance la plus douce, le son est assourdi, comme un marteau qui frappe moins fort ;
+- les étouffoirs arrêtent plus lentement les cordes graves, et les cordes les plus aiguës n'en ont pas ;
+- sur tablette, le son passe en mono pour économiser la mémoire ;
+- la réverbération de salle est générée par l'appli.
 
 ## Morceaux inclus : sources et licences
 

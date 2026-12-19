@@ -10,7 +10,8 @@
     demoOut: 'pc', // pc | midi | both | none
     echoUser: false, // rejouer mes notes sur l'ordinateur
     audioSink: '',
-    sound: 'synth', // synth | sampled
+    piano: 'grand', // grand (piano acoustique échantillonné) | synth
+    pedalNoise: true, // bruit de la pédale de sustain
     volume: 0.8,
     range: 'auto', // auto | 88 | 61
     noteLabels: true,

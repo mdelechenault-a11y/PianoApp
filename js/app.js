@@ -267,7 +267,8 @@
     outSel.value = S.get('midiOut') || '';
     document.querySelectorAll('input[name=demoOut]').forEach((r) => (r.checked = r.value === S.get('demoOut')));
     $('#setEcho').checked = S.get('echoUser');
-    $('#setSound').value = S.get('sound');
+    $('#setSound').value = S.get('piano');
+    $('#setPedalNoise').checked = S.get('pedalNoise');
     $('#setVolume').value = Math.round(S.get('volume') * 100);
     $('#setReverb').value = Math.round(S.get('reverb') * 100);
     $('#setLatency').value = S.get('latency');
@@ -278,7 +279,7 @@
     $('#setRange').value = S.get('range');
     $('#setRH').value = S.get('rhColor');
     $('#setLH').value = S.get('lhColor');
-    $('#setSampleState').textContent = { none: '', loading: 'Téléchargement…', ready: '✓ Chargé', error: '⚠ Échec du téléchargement : son de synthèse utilisé' }[PA.audio.sampleState];
+    sampleStateText();
     await renderSinks(false);
   }
   async function renderSinks(ask) {
@@ -294,6 +295,11 @@
     sel.value = S.get('audioSink') || '';
   }
 
+  function sampleStateText() {
+    const A = PA.audio;
+    const t = S.get('piano') === 'synth' ? '' : { none: '', loading: 'Téléchargement… ' + Math.round(A.progress * 100) + ' %', playable: 'Utilisable, fin du téléchargement… ' + Math.round(A.progress * 100) + ' %', ready: '✓ Chargé', error: '⚠ Échec du téléchargement : son de synthèse utilisé' }[A.sampleState];
+    $('#setSampleState').textContent = t || '';
+  }
   function bindSettings() {
     $('#setMidiIn').onchange = (e) => S.set('midiIn', e.target.value);
     $('#setMidiOut').onchange = (e) => S.set('midiOut', e.target.value);
@@ -304,14 +310,28 @@
     document.querySelectorAll('input[name=demoOut]').forEach((r) => (r.onchange = () => r.checked && S.set('demoOut', r.value)));
     $('#setEcho').onchange = (e) => S.set('echoUser', e.target.checked);
     $('#setSound').onchange = async (e) => {
-      S.set('sound', e.target.value);
-      if (e.target.value === 'sampled') {
-        $('#setSampleState').textContent = 'Téléchargement…';
-        const st = await PA.audio.loadSamples((p) => ($('#setSampleState').textContent = 'Téléchargement… ' + Math.round(p * 100) + ' %'));
-        renderSettings();
-        if (st === 'error') toast('Le piano échantillonné n’a pas pu être téléchargé (connexion ?). Son de synthèse utilisé.', 4000);
+      S.set('piano', e.target.value);
+      if (e.target.value === 'grand') {
+        const st = await PA.audio.loadSamples();
+        if (st === 'error') toast('Le piano acoustique n’a pas pu être téléchargé (connexion ?). Son de synthèse utilisé en attendant.', 4000);
       }
+      sampleStateText();
     };
+    $('#setPedalNoise').onchange = (e) => S.set('pedalNoise', e.target.checked);
+    // petite phrase pour juger du son : nuances différentes, grave et aigu, pédale
+    $('#setSoundTest').onclick = () => {
+      PA.audio.ensure();
+      const A = PA.audio;
+      const seq = [[0, [48, 55, 64], 45], [0.9, [53, 57, 65, 72], 70], [1.8, [55, 59, 67, 74], 95], [2.7, [48, 55, 64, 72, 76], 115], [4.2, [84], 60], [4.5, [88], 55], [4.8, [91], 50]];
+      A.setSustain(true, 'd');
+      seq.forEach(([t, notes, v]) => setTimeout(() => notes.forEach((m, i) => A.noteOn(m, v - i * 3, 'd')), t * 1000));
+      setTimeout(() => {
+        A.setSustain(false, 'd');
+        A.allOff('d');
+      }, 7000);
+      seq.forEach(([t, notes]) => setTimeout(() => notes.forEach((m) => A.noteOff(m, 'd')), (t + 0.8) * 1000));
+    };
+    PA.audio.onSamples(() => document.body.dataset.view === 'settings' && sampleStateText());
     $('#setVolume').oninput = (e) => PA.audio.setVolume(e.target.value / 100);
     $('#setReverb').oninput = (e) => {
       S.set('reverb', e.target.value / 100);
@@ -462,6 +482,8 @@
     window.addEventListener('keydown', () => PA.audio.ensure(), { once: true });
 
     PA.system.registerSW();
+    // le piano se télécharge en arrière-plan dès l'ouverture
+    setTimeout(() => PA.audio.preload(), 600);
     $('#btnInstall').onclick = () => PA.system.install();
     $('#btnFull').onclick = () => PA.system.toggleFullscreen();
     $('#goalBadge').onclick = () => show('dash');

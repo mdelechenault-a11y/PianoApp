@@ -224,7 +224,9 @@
           <label>Sortie audio <select id="setSink"></select></label>
           <button class="btn small" id="setSinkNames" title="Le navigateur demande l’accès au micro uniquement pour afficher le nom des sorties">Afficher les noms des sorties</button>
           <button class="btn small" id="setTestPc">Tester</button>
-          <label>Son de piano <select id="setSound"><option value="synth">Synthèse (léger, immédiat)</option><option value="sampled">Piano échantillonné (plus réaliste, ~10 Mo téléchargés)</option></select> <span id="setSampleState" class="small muted"></span></label>
+          <label>Son de piano <select id="setSound"><option value="grand">Piano à queue acoustique (enregistré, ~10 Mo)</option><option value="synth">Piano de synthèse (léger)</option></select> <span id="setSampleState" class="small muted"></span></label>
+          <div class="row"><label><input type="checkbox" id="setPedalNoise"> Bruit de la pédale</label><button class="btn small" id="setSoundTest">🔊 Essayer le son</button></div>
+          <p class="small muted">Piano : <a href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noopener">Salamander Grand Piano</a> (Yamaha C5) d’Alexander Holm, licence CC BY 3.0.</p>
           <label>Volume <input type="range" id="setVolume" min="0" max="100"></label>
           <label>Réverbération (salle) <input type="range" id="setReverb" min="0" max="60"></label>
           <p class="muted small">Le piano échantillonné est gardé en mémoire après le premier téléchargement : il fonctionne ensuite hors connexion.</p>
