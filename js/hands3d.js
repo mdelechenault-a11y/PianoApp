@@ -15,8 +15,8 @@
   let T, renderer, scene, camera, sun, hemi, rim, catcher, loading = null;
   // réglages du rendu et de la pose (modifiables pour les essais)
   const cfg = (H3.cfg = {
-    hK: 58, reach: [34, 54, 59, 56, 46], lift: 12, liftFree: 22, pitch: 0.1, roll: 0.12,
-    gMin: 0.88, gMax: 0.88, badgeK: 0.75, badgeAt: 1, sat: 0.82, exposure: 0.95, env: 0.15, sun: 1.9, hemi: 0.13, rim: 1.8, rimDir: [-700, 350, 400], sunDir: [-450, 1000, 120],
+    solver: 'anat', hK: 58, reach: [34, 54, 59, 56, 46], lift: 12, liftFree: 22, pitch: 0.1, roll: 0.12,
+    gMin: 0.88, gMax: 0.88, thumbIdle: 'follow', thumbIdleW: 0.3, badgeK: 0.75, badgeAt: 1, sat: 0.82, illusAlpha: 0.94, exposure: 0.95, env: 0.15, sun: 1.9, hemi: 0.13, rim: 1.8, rimDir: [-700, 350, 400], sunDir: [-450, 1000, 120],
   });
   const models = {};
   const tmp = {};
@@ -35,28 +35,16 @@
     }
   };
 
+  // modules et modèles chargeables (pas en file://) ; la 3D demande en plus WebGL
+  H3.canLoad = () => location.protocol !== 'file:';
+
   H3.init = function () {
     if (loading) return loading;
     loading = (async () => {
       T = await import(new URL('vendor/three/three-hands.min.js', document.baseURI).href);
       tmp.v = [0, 1, 2, 3, 4, 5].map(() => new T.Vector3());
       tmp.q = [0, 1, 2].map(() => new T.Quaternion());
-      renderer = new T.WebGLRenderer({ antialias: true, alpha: true, premultipliedAlpha: true, powerPreference: 'low-power' });
-      renderer.setClearColor(0x000000, 0);
-      renderer.domElement.addEventListener('webglcontextlost', () => {
-        H3.ready = false;
-        H3.failed = true; // on repasse au dessin 2D
-      });
-      renderer.outputColorSpace = T.SRGBColorSpace;
-      renderer.toneMapping = T.NeutralToneMapping;
-      renderer.toneMappingExposure = 0.95;
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = T.PCFSoftShadowMap;
       scene = new T.Scene();
-      const pm = new T.PMREMGenerator(renderer);
-      scene.environment = pm.fromScene(new T.RoomEnvironment(), 0.04).texture;
-      scene.environmentIntensity = 0.45;
-      pm.dispose();
       camera = new T.OrthographicCamera(0, 1, 0, -1, 100, 6000);
       camera.position.set(0, 3000, 0);
       camera.up.set(0, 0, -1);
@@ -86,7 +74,7 @@
         models[hd] = setupModel(g.scene, hd);
         scene.add(models[hd].root);
       }
-      H3._dbg = () => ({ T, scene, renderer, camera, models, sun });
+      H3._dbg = () => ({ T, scene, renderer, camera, models, sun, initGL, solveThumb, applyThumb, LIM });
       H3.ready = true;
     })().catch((e) => {
       console.warn('Mains 3D indisponibles :', e);
@@ -94,6 +82,26 @@
     });
     return loading;
   };
+
+
+  // Le moteur WebGL n'est créé que pour le rendu 3D (la main dessinée n'en a pas besoin).
+  function initGL() {
+    renderer = new T.WebGLRenderer({ antialias: true, alpha: true, premultipliedAlpha: true, powerPreference: 'low-power' });
+    renderer.setClearColor(0x000000, 0);
+    renderer.domElement.addEventListener('webglcontextlost', () => {
+      H3.glFailed = true; // on repasse à la main dessinée
+    });
+    renderer.outputColorSpace = T.SRGBColorSpace;
+    renderer.toneMapping = T.NeutralToneMapping;
+    renderer.toneMappingExposure = 0.95;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = T.PCFSoftShadowMap;
+    const pm = new T.PMREMGenerator(renderer);
+    scene.environment = pm.fromScene(new T.RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.45;
+    pm.dispose();
+    H3.gl = true;
+  }
 
   // ---------- Préparation du modèle ----------
   function setupModel(root, hd) {
@@ -179,7 +187,11 @@
     const holder = new T.Group();
     holder.add(root);
     root.add(arm);
-    return { nailMat, armSkin, root: holder, inner: root, mesh, bones, rest, restPos, armQ, armQi: armQ.clone().invert(), armInv, basis, mcpC, chains, skin, sleeveMat, f, b, t, hd };
+    const anat = buildAnat(chains, b);
+    // main gauche (modèle en miroir) : le pouce est du côté -t
+    const side = Math.sign(t.dot(wp('thumb-phalanx-proximal').sub(mcpC))) || 1;
+    const palm = palmOutline(mesh, b, t);
+    return { side, palm, anat, tgt: [], on: [], corr: new T.Vector3(), th0: { b: -0.5, o: 0.15, th: 0.55 }, nailMat, armSkin, root: holder, inner: root, mesh, bones, rest, restPos, armQ, armQi: armQ.clone().invert(), armInv, basis, mcpC, chains, skin, sleeveMat, f, b, t, hd };
   }
 
   // ---------- Subdivision de Loop (positions lissées, poids de peau interpolés) ----------
@@ -525,6 +537,477 @@ vec3 vgrad(vec3 p) { float e = 0.35, c = vn(p); return vec3(vn(p + vec3(e,0,0)) 
     });
   }
 
+
+  // ---------- Anatomie ----------
+  // Chaque doigt n'a que les mouvements d'une vraie main : à la jointure (MCP), flexion et un peu
+  // d'écartement ; aux deux autres articulations, une simple charnière, la dernière (DIP) liée à
+  // celle du milieu (PIP). Le pouce pivote à sa base (CMC) dans un cône limité, puis plie à deux
+  // charnières. Aucune torsion : chaque os est tourné à partir de sa position de repos.
+  // Angles en radians ; écartement positif = vers le pouce ; flexion positive = vers la paume.
+  const LIM = {
+    abd: [null, [-0.3, 0.38], [-0.22, 0.22], [-0.22, 0.18], [-0.52, 0.16]],
+    mcp: [-0.3, 1.4], pip: [0, 1.8], dipK: 0.72, dipMax: 1.25,
+    cmcB: [-0.95, 0.45], cmcO: [-0.25, 0.85], thT: [-0.25, 1.25], thMK: 0.55,
+    thN: { b: -0.5, o: 0.15, th: 0.55 }, // pouce au repos, au-dessus des touches
+  };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const smooth01 = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+  const qAxis = (axis, a, out) => (out || new T.Quaternion()).setFromAxisAngle(axis, a);
+
+  function buildAnat(chains, b) {
+    return chains.map((ch, i) => {
+      const v = ch.pts.slice(1).map((p, k) => p.clone().sub(ch.pts[k]));
+      const len = v.map((x) => x.length());
+      if (i) {
+        // axe du doigt dans le plan de la paume, et axe de flexion (latéral)
+        const fd = v[0].clone().addScaledVector(b, -v[0].dot(b)).normalize();
+        const s = new T.Vector3().crossVectors(b, fd).normalize();
+        const ang = v.map((x) => Math.atan2(-x.dot(b), x.dot(fd)));
+        return { v, len, fd, s, up: b, ang, P0: ch.pts[0].clone() };
+      }
+      const a1 = v[1].clone().normalize();
+      const nT = ch.n.clone().addScaledVector(a1, -ch.n.dot(a1)).normalize(); // dos du pouce (ongle)
+      const s = new T.Vector3().crossVectors(nT, a1).normalize();
+      const ang = v.map((x) => Math.atan2(-x.dot(nT), x.dot(a1)));
+      // table : pour chaque flexion du pouce, position du bout dans son plan (depuis la MCP)
+      const tab = [];
+      for (let k = 0; k <= 48; k++) {
+        const th = LIM.thT[0] + ((LIM.thT[1] - LIM.thT[0]) * k) / 48, ph = [LIM.thMK * th, LIM.thMK * th + th];
+        let x = 0, y = 0;
+        for (let j = 1; j < 3; j++) {
+          x += len[j] * Math.cos(ang[j] + ph[j - 1]);
+          y += len[j] * Math.sin(ang[j] + ph[j - 1]);
+        }
+        tab.push({ th, x, y, r: Math.hypot(x, y) });
+      }
+      return { v, len, a1, nT, s, ang, tab, P0: ch.pts[0].clone() };
+    });
+  }
+
+  // limites d'écartement dans le repère du modèle (inversées pour la main en miroir)
+  const limA = (M, i) => (M.side > 0 ? LIM.abd[i] : [-LIM.abd[i][1], -LIM.abd[i][0]]);
+  const fPhis = (p1, p2) => {
+    const d = Math.min(LIM.dipMax, LIM.dipK * p2);
+    return [p1, p1 + p2, p1 + p2 + d];
+  };
+  function fkPlanar(an, ph, out) {
+    let x = 0, y = 0;
+    for (let k = 0; k < 3; k++) {
+      x += an.len[k] * Math.cos(an.ang[k] + ph[k]);
+      y += an.len[k] * Math.sin(an.ang[k] + ph[k]);
+    }
+    out[0] = x;
+    out[1] = y;
+    return out;
+  }
+  // Doigt i (1..4) vers la cible (repère du modèle) : angles dans les limites.
+  function solveFinger(M, i, tg) {
+    const an = M.anat[i], b = M.b, w = tmp.w || (tmp.w = [0, 0]);
+    const d = tg.clone().sub(an.P0);
+    const L = an.len[0] + an.len[1] + an.len[2];
+    const dl = d.clone().addScaledVector(b, -d.dot(b));
+    // l'écartement n'a de sens que si la cible est devant la jointure (pas juste dessous)
+    const wa = smooth01((dl.length() - 0.12 * L) / (0.3 * L));
+    const lim = limA(M, i);
+    const alpha = clamp(Math.atan2(dl.dot(an.s), dl.dot(an.fd)) * wa, lim[0], lim[1]);
+    d.applyQuaternion(qAxis(b, -alpha, tmp.q[2]));
+    const x = d.dot(an.fd), y = -d.dot(b), D = Math.hypot(x, y);
+    const reach = (p2) => Math.hypot(...fkPlanar(an, fPhis(0, p2), w));
+    let lo = 0, hi = LIM.pip[1], p2;
+    if (D >= reach(lo)) p2 = lo;
+    else if (D <= reach(hi)) p2 = hi;
+    else {
+      for (let k = 0; k < 20; k++) {
+        const m = (lo + hi) / 2;
+        if (reach(m) > D) lo = m;
+        else hi = m;
+      }
+      p2 = (lo + hi) / 2;
+    }
+    fkPlanar(an, fPhis(0, p2), w);
+    const p1 = clamp(Math.atan2(y, x) - Math.atan2(w[1], w[0]), LIM.mcp[0], LIM.mcp[1]);
+    return { alpha, p1, p2 };
+  }
+  function placeBone(M, bone, p, q) {
+    bone.position.copy(p).applyMatrix4(M.armInv);
+    bone.quaternion.copy(M.armQi).multiply(q).multiply(M.armQ).multiply(M.rest[bone.name]);
+  }
+  function applyFinger(M, i, sol) {
+    const an = M.anat[i], ch = M.chains[i], qa = qAxis(M.b, sol.alpha), ph = fPhis(sol.p1, sol.p2);
+    let p = an.P0.clone();
+    for (let k = 0; k < 3; k++) {
+      const q = qa.clone().multiply(qAxis(an.s, ph[k]));
+      placeBone(M, ch.bones[k], p, q);
+      p = p.clone().add(an.v[k].clone().applyQuaternion(q));
+      if (k === 2) placeBone(M, ch.bones[3], p, q);
+    }
+    return p;
+  }
+  // Pouce : recherche de l'orientation de sa base (CMC) dans le cône permis, la flexion des
+  // deux charnières donnant la distance. Coût : écart à la cible, éloignement de la pose
+  // naturelle et saut par rapport à l'image précédente (pour un mouvement continu).
+  function solveThumb(M, tg, on) {
+    const an = M.anat[0], prev = M.th0, N = cfg.thN || LIM.thN;
+    // pouce libre : il suit de loin sa touche, en restant proche de sa pose de repos
+    if (!on && cfg.thumbIdle === 'rest') {
+      const k = 0.25;
+      return { bt: prev.b + (N.b - prev.b) * k, op: prev.o + (N.o - prev.o) * k, th: (prev.th ?? N.th) + (N.th - (prev.th ?? N.th)) * k };
+    }
+    const P1 = new T.Vector3(), a1 = new T.Vector3(), nT = new T.Vector3(), q0 = new T.Quaternion(), qo = new T.Quaternion(), tip = new T.Vector3();
+    const wErr = on ? 1 : cfg.thumbIdleW;
+    const evalAt = (bt, op) => {
+      q0.setFromAxisAngle(M.b, M.side * bt).multiply(qo.setFromAxisAngle(M.f, -M.side * op));
+      P1.copy(an.v[0]).applyQuaternion(q0).add(an.P0);
+      const D = P1.distanceTo(tg);
+      // flexion dont la portée vaut D (table monotone par morceaux : on prend la plus proche)
+      let best = an.tab[0], bd = 1e9;
+      for (const e of an.tab) {
+        const dd = Math.abs(e.r - D);
+        if (dd < bd) {
+          bd = dd;
+          best = e;
+        }
+      }
+      a1.copy(an.a1).applyQuaternion(q0);
+      nT.copy(an.nT).applyQuaternion(q0);
+      tip.copy(P1).addScaledVector(a1, best.x).addScaledVector(nT, -best.y);
+      const err = tip.distanceTo(tg) * 1000; // mm
+      const c = wErr * err * err + 4 * (bt - N.b) ** 2 + 12 * (op - N.o) ** 2 + 40 * ((bt - prev.b) ** 2 + (op - prev.o) ** 2);
+      return { c, th: best.th, bt, op };
+    };
+    let best = null;
+    const [b0, b1] = LIM.cmcB, [o0, o1] = LIM.cmcO;
+    for (let i = 0; i <= 8; i++)
+      for (let j = 0; j <= 8; j++) {
+        const r = evalAt(b0 + ((b1 - b0) * i) / 8, o0 + ((o1 - o0) * j) / 8);
+        if (!best || r.c < best.c) best = r;
+      }
+    for (let pass = 0, st = (b1 - b0) / 16; pass < 2; pass++, st /= 3)
+      for (let i = -2; i <= 2; i++)
+        for (let j = -2; j <= 2; j++) {
+          const r = evalAt(clamp(best.bt + i * st, b0, b1), clamp(best.op + j * st, o0, o1));
+          if (r.c < best.c) best = r;
+        }
+    // affinage de la flexion autour de la valeur trouvée
+    return best;
+  }
+  function applyThumb(M, sol) {
+    const an = M.anat[0], ch = M.chains[0];
+    const q0 = qAxis(M.b, M.side * sol.bt).multiply(qAxis(M.f, -M.side * sol.op));
+    placeBone(M, ch.bones[0], an.P0, q0);
+    let p = an.P0.clone().add(an.v[0].clone().applyQuaternion(q0));
+    const ph = [LIM.thMK * sol.th, LIM.thMK * sol.th + sol.th];
+    for (let k = 1; k < 3; k++) {
+      const q = q0.clone().multiply(qAxis(an.s, ph[k - 1]));
+      placeBone(M, ch.bones[k], p, q);
+      p = p.clone().add(an.v[k].clone().applyQuaternion(q));
+      if (k === 2) placeBone(M, ch.bones[3], p, q);
+    }
+    M.th0 = { b: sol.bt, o: sol.op, th: sol.th };
+    return p;
+  }
+
+  // ---------- Mesure (contrôle des poses, pour les essais) ----------
+  // Relit les rotations des os et compte ce qu'une vraie main ne peut pas faire.
+  H3.measure = function () {
+    const out = {};
+    ['L', 'R'].forEach((hd) => {
+      const M = models[hd];
+      if (!M || !M.root.visible) return;
+      const qOf = (bone) => M.armQ.clone().multiply(bone.quaternion).multiply(M.rest[bone.name].clone().invert()).multiply(M.armQi);
+      const ang = (u, w, ax) => Math.atan2(new T.Vector3().crossVectors(u, w).dot(ax), u.dot(w));
+      const v = [];
+      const bad = (name, val) => v.push([name, +val.toFixed(2)]);
+      const tips = [];
+      M.anat.forEach((an, i) => {
+        const ch = M.chains[i];
+        const q = ch.bones.slice(0, 3).map(qOf);
+        const u = an.v.map((x, k) => x.clone().applyQuaternion(q[k]).normalize());
+        const ax = q.map((qq) => an.s.clone().applyQuaternion(qq));
+        tips.push(ch.bones[3].getWorldPosition(new T.Vector3()));
+        if (i) {
+          const s0 = ax[0], tw = Math.asin(clamp(s0.dot(M.b), -1, 1));
+          const al = M.side * Math.atan2(-s0.dot(an.fd), s0.dot(an.s));
+          const fdA = new T.Vector3().crossVectors(s0, M.b).normalize();
+          const p1 = ang(fdA, u[0], s0) - an.ang[0];
+          const p2 = ang(u[0], u[1], ax[0]) - (an.ang[1] - an.ang[0]);
+          const p3 = ang(u[1], u[2], ax[1]) - (an.ang[2] - an.ang[1]);
+          const e1 = ax[1].angleTo(ax[0]), e2 = ax[2].angleTo(ax[1]);
+          if (Math.abs(tw) > 0.3) bad(`d${i + 1}-torsion`, tw);
+          if (al < (i === 4 ? -0.6 : -0.5) || al > 0.5) bad(`d${i + 1}-ecart`, al);
+          if (p1 < -0.5 || p1 > 1.65) bad(`d${i + 1}-mcp`, p1);
+          if (p2 < -0.1 || p2 > 2.0) bad(`d${i + 1}-pip`, p2);
+          if (p3 < -0.25 || p3 > 1.5) bad(`d${i + 1}-dip`, p3);
+          if (Math.max(e1, e2) > 0.25) bad(`d${i + 1}-charniere`, Math.max(e1, e2));
+        } else {
+          const cone = u[0].angleTo(an.v[0].clone().normalize());
+          const pm = ang(u[0], u[1], ax[1]) - (an.ang[1] - an.ang[0]);
+          const pi = ang(u[1], u[2], ax[2]) - (an.ang[2] - an.ang[1]);
+          const e1 = ax[1].angleTo(ax[0]), e2 = ax[2].angleTo(ax[1]);
+          // torsion de la base : ongle comparé à une simple bascule depuis le repos
+          const sw = new T.Quaternion().setFromUnitVectors(an.v[0].clone().normalize(), u[0]);
+          const twc = an.nT.clone().applyQuaternion(q[0]).angleTo(an.nT.clone().applyQuaternion(sw));
+          if (cone > 1.1) bad('pouce-base', cone);
+          if (twc > 0.8) bad('pouce-torsion', twc);
+          if (pm < -0.3 || pm > 1.2) bad('pouce-mcp', pm);
+          if (pi < -0.45 || pi > 1.5) bad('pouce-ip', pi);
+          if (Math.max(e1, e2) > 0.25) bad('pouce-charniere', Math.max(e1, e2));
+        }
+        // doigt qui joue (touche enfoncée) mais n'atteint pas sa touche (mm)
+        if (M.on[i] && M.press[i] > 0.5 && M.tgtW && M.tgtW[i]) {
+          const e = tips[i].distanceTo(M.tgtW[i]) / M.px;
+          if (e > 5) bad(`d${i + 1}-touche`, e);
+        }
+      });
+      // doigts voisins qui se rentrent dedans (bouts à moins de 11 mm)
+      for (let i = 1; i < 4; i++) {
+        const e = tips[i].distanceTo(tips[i + 1]) / M.px;
+        if (e < 11) bad(`d${i + 1}${i + 2}-collision`, e);
+      }
+      out[hd] = v;
+    });
+    return out;
+  };
+
+
+  // ---------- Main dessinée ----------
+  // Contour de la paume au repos : enveloppe des sommets portés par le poignet et les
+  // métacarpiens (sans le pouce), vue de dos, à la hauteur du dos de la main.
+  function palmOutline(mesh, b, t) {
+    const geo = mesh.geometry, P = geo.attributes.position, SI = geo.attributes.skinIndex, SW = geo.attributes.skinWeight;
+    const names = mesh.skeleton.bones.map((x) => x.name);
+    const ok = (k) => names[k] === 'wrist' || (/metacarpal/.test(names[k]) && !/thumb/.test(names[k]));
+    const f = new T.Vector3().crossVectors(t, b).normalize();
+    const pts = [], bs = [];
+    const v = new T.Vector3();
+    for (let i = 0; i < P.count; i++) {
+      let best = 0, bk = -1;
+      for (let c = 0; c < 4; c++) {
+        const w = SW.getComponent(i, c);
+        if (w > best) {
+          best = w;
+          bk = SI.getComponent(i, c);
+        }
+      }
+      if (!ok(bk) || best < 0.6) continue;
+      v.fromBufferAttribute(P, i);
+      pts.push([v.dot(t), v.dot(f), i]);
+      bs.push(v.dot(b));
+    }
+    bs.sort((x, y) => x - y);
+    const top = bs[Math.floor(bs.length * 0.85)];
+    // enveloppe convexe (chaîne monotone)
+    pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+    const cr = (o, a, c) => (a[0] - o[0]) * (c[1] - o[1]) - (a[1] - o[1]) * (c[0] - o[0]);
+    const lo = [], up = [];
+    for (const p of pts) {
+      while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop();
+      lo.push(p);
+    }
+    for (let i = pts.length - 1; i >= 0; i--) {
+      const p = pts[i];
+      while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop();
+      up.push(p);
+    }
+    const hull = lo.slice(0, -1).concat(up.slice(0, -1));
+    return hull.map(([x, y]) => t.clone().multiplyScalar(x).addScaledVector(f, y).addScaledVector(b, top));
+  }
+
+  // rayons (mm) aux articulations : base, milieu, dernière, bout
+  const RAD = [[12.5, 10.2, 9.2, 8.3], [9.2, 8.1, 7.3, 6.5], [9.4, 8.3, 7.5, 6.7], [9.0, 7.9, 7.1, 6.4], [8.1, 7.1, 6.4, 5.8]];
+
+  // Chemin d'une suite de cercles reliés par leurs tangentes (doigt, avant-bras).
+  function capsules(path, pts) {
+    for (let k = 0; k < pts.length; k++) {
+      const a = pts[k];
+      path.moveTo(a.x + a.r, a.y);
+      path.arc(a.x, a.y, a.r, 0, Math.PI * 2);
+      if (!k) continue;
+      const p = pts[k - 1], dx = a.x - p.x, dy = a.y - p.y, d = Math.hypot(dx, dy);
+      if (d < Math.abs(a.r - p.r) + 0.01) continue;
+      const ux = dx / d, uy = dy / d, c = (p.r - a.r) / d, sn = Math.sqrt(Math.max(0, 1 - c * c));
+      const n1 = { x: ux * c - uy * sn, y: uy * c + ux * sn }, n2 = { x: ux * c + uy * sn, y: uy * c - ux * sn };
+      const Q = [[p.x + n1.x * p.r, p.y + n1.y * p.r], [a.x + n1.x * a.r, a.y + n1.y * a.r], [a.x + n2.x * a.r, a.y + n2.y * a.r], [p.x + n2.x * p.r, p.y + n2.y * p.r]];
+      // même sens de parcours que les cercles, sinon la règle de remplissage fait des trous
+      let ar = 0;
+      for (let q = 0; q < 4; q++) ar += Q[q][0] * Q[(q + 1) % 4][1] - Q[(q + 1) % 4][0] * Q[q][1];
+      if (ar < 0) Q.reverse();
+      path.moveTo(Q[0][0], Q[0][1]);
+      for (let q = 1; q < 4; q++) path.lineTo(Q[q][0], Q[q][1]);
+      path.closePath();
+    }
+    return path;
+  }
+  // Enveloppe convexe de points de l'écran.
+  function hull2(P) {
+    const pts = P.slice().sort((a, b) => a.x - b.x || a.y - b.y);
+    const cr = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+    const lo = [], up = [];
+    for (const p of pts) {
+      while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop();
+      lo.push(p);
+    }
+    for (let i = pts.length - 1; i >= 0; i--) {
+      const p = pts[i];
+      while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop();
+      up.push(p);
+    }
+    return lo.slice(0, -1).concat(up.slice(0, -1));
+  }
+  // Contour fermé lissé passant par le milieu des côtés.
+  function smoothLoop(pts) {
+    const path = new Path2D(), n = pts.length;
+    const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+    let m = mid(pts[n - 1], pts[0]);
+    path.moveTo(m.x, m.y);
+    for (let i = 0; i < n; i++) {
+      m = mid(pts[i], pts[(i + 1) % n]);
+      path.quadraticCurveTo(pts[i].x, pts[i].y, m.x, m.y);
+    }
+    path.closePath();
+    return path;
+  }
+
+  function mixHex(a, b, t) {
+    const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+    const ch = (sh) => Math.round(((pa >> sh) & 255) * (1 - t) + ((pb >> sh) & 255) * t);
+    return '#' + ((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1);
+  }
+
+  let ill = null;
+  H3.drawIllus = function (ctx, o) {
+    const order = prepare(ctx, o);
+    const st = o.state, s = o.s, top = o.top, hh = o.hh, dpr = o.dpr || 1;
+    if (!ill) ill = document.createElement('canvas');
+    const W = Math.round(o.w * dpr), Hh = Math.round(hh * dpr);
+    if (ill.width !== W || ill.height !== Hh) {
+      ill.width = W;
+      ill.height = Hh;
+    }
+    const c = ill.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, W, Hh);
+    c.setTransform(dpr, 0, 0, dpr, 0, -top * dpr);
+    const sk = (PA.hands.skinColors || {})[o.skin] || { light: '#f3c9a8', line: '#7e4f3a', base: '#e2ad88' };
+    order.forEach((hd) => models[hd].root.visible && illusHand(c, models[hd], st[hd], o, sk, o.colors[hd]));
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, top, o.w, o.h - top);
+    ctx.clip();
+    order.forEach((hd) => st[hd] && st[hd].tips && PA.hands.contacts(ctx, st[hd], o.colors[hd], s));
+    ctx.shadowColor = 'rgba(0,0,0,0.35)';
+    ctx.shadowBlur = 9 * o.px * dpr;
+    ctx.shadowOffsetY = 4 * o.px * dpr;
+    ctx.globalAlpha = cfg.illusAlpha;
+    ctx.drawImage(ill, 0, top, o.w, hh);
+    ctx.globalAlpha = 1;
+    ctx.shadowColor = 'transparent';
+    overlay(ctx, o, order);
+    ctx.restore();
+    if (H3.collect) H3.collect(H3.measure(), o);
+  };
+
+  function illusHand(c, M, hs, o, sk, col) {
+    const R = PA.render, px = o.px, k = px * MODEL_K;
+    const mw = M.root.matrixWorld;
+    const W = (v) => tmp.v[5].copy(v).applyMatrix4(mw);
+    const S = (v) => toScreen(v, o);
+    const depth = (v) => v.y * o.g + v.z * o.ce; // vers la caméra
+    const lw = Math.max(1.2, 0.9 * px);
+    const line = R.shade(sk.line || '#7e4f3a', 0.05);
+    const skinFill = sk.light || '#f3c9a8';
+    // avant-bras : du poignet vers le coude
+    const wr = M.bones.wrist.getWorldPosition(new T.Vector3());
+    const back = M.f.clone().negate().applyQuaternion(M.root.quaternion);
+    const el = wr.clone().addScaledVector(back, 260 * k);
+    const arm = new Path2D();
+    capsules(arm, [{ ...S(wr), r: 24 * k }, { ...S(wr.clone().addScaledVector(back, 120 * k)), r: 29 * k }, { ...S(el), r: 30 * k }]);
+    // paume
+    // la base du pouce (éminence thénar) fait partie de la paume
+    const pp = M.palm.map((p) => S(W(p)));
+    const tb = M.chains[0].bones.map((b) => b.getWorldPosition(new T.Vector3()));
+    [[tb[0], 13], [tb[0].clone().lerp(tb[1], 0.55), 11.5]].forEach(([p, r]) => {
+      const q = S(p);
+      for (let a = 0; a < 12; a++) pp.push({ x: q.x + Math.cos((a * Math.PI) / 6) * r * k, y: q.y + Math.sin((a * Math.PI) / 6) * r * k });
+    });
+    const palm = smoothLoop(hull2(pp));
+    const palmDepth = depth(M.bones['middle-finger-metacarpal'].getWorldPosition(new T.Vector3()));
+    // doigts
+    const parts = M.chains.map((ch, i) => {
+      const J = ch.bones.map((b) => b.getWorldPosition(new T.Vector3()));
+      // le bout de l'os est au bout du doigt : le dernier cercle est un peu en retrait
+      const dir = J[3].clone().sub(J[2]).normalize();
+      J[3].addScaledVector(dir, -RAD[i][3] * k * 0.85);
+      let pts = J.map((p, j) => ({ ...S(p), r: RAD[i][j] * k }));
+      // pouce : on part du milieu du métacarpien (le reste est dans la paume)
+      if (!i) pts = [{ ...S(J[0].clone().lerp(J[1], 0.55)), r: 11.5 * k }, ...pts.slice(1)];
+      const d = J.reduce((a, p) => a + depth(p), 0) / 4;
+      // dos du doigt tourné vers nous ? (ongle, plis)
+      const up = M.b.clone().applyQuaternion(ch.bones[2].getWorldQuaternion(tmp.q[1]).multiply(M.rest[ch.bones[2].name].clone().invert()));
+      return { i, pts, d, J, facing: up.y * o.g + up.z * o.ce, on: hs.tips[i + 1].on, press: hs.tips[i + 1].press };
+    });
+    const drawPart = (path, fill, stroke, strokePath) => {
+      c.lineJoin = 'round';
+      c.lineWidth = lw * 2;
+      c.strokeStyle = stroke;
+      c.stroke(strokePath || path);
+      c.fillStyle = fill;
+      c.fill(path);
+    };
+    const fingerFill = (p) => (p.on ? mixHex(skinFill, col, 0.2 + 0.4 * p.press) : skinFill);
+    const drawFinger = (p) => {
+      const path = capsules(new Path2D(), p.pts);
+      // pas de trait à la base (le doigt sort de la paume)
+      const a = p.pts[0], b = p.pts[1];
+      const m = { x: a.x + (b.x - a.x) * 0.55, y: a.y + (b.y - a.y) * 0.55, r: a.r + (b.r - a.r) * 0.55 };
+      const sp = capsules(new Path2D(), [m, ...p.pts.slice(1)]);
+      drawPart(path, fingerFill(p), p.on ? R.shade(col, -0.25) : line, sp);
+      // ongle et pli de la phalange quand on voit bien le dos du doigt
+      const t2 = p.pts[3], t1 = p.pts[2];
+      const dx = t2.x - t1.x, dy = t2.y - t1.y, dl = Math.hypot(dx, dy) || 1;
+      if (p.facing > 0.45 && dl > t2.r * 0.9) {
+        const nl = Math.min(t2.r * 1.05, dl * 0.7);
+        c.save();
+        c.translate(t2.x - (dx / dl) * t2.r * 0.2, t2.y - (dy / dl) * t2.r * 0.2);
+        c.rotate(Math.atan2(dy, dx));
+        c.beginPath();
+        c.ellipse(-nl * 0.3, 0, nl * 0.55, t2.r * 0.55, 0, 0, Math.PI * 2);
+        c.fillStyle = 'rgba(255,255,255,0.4)';
+        c.fill();
+        c.lineWidth = lw * 0.6;
+        c.strokeStyle = R.alpha(line, 0.4);
+        c.stroke();
+        c.restore();
+      }
+      const q = p.pts[1], n = p.pts[2], ux = n.x - q.x, uy = n.y - q.y, ul = Math.hypot(ux, uy) || 1;
+      if (p.i && p.facing > 0.3 && ul > q.r * 0.8) {
+        const vx = -uy / ul, vy = ux / ul, rr = q.r * 0.4;
+        c.lineWidth = lw * 0.7;
+        c.strokeStyle = R.alpha(line, 0.3);
+        c.beginPath();
+        c.moveTo(q.x - vx * rr, q.y - vy * rr);
+        c.quadraticCurveTo(q.x - (ux / ul) * rr * 0.4, q.y - (uy / ul) * rr * 0.4, q.x + vx * rr, q.y + vy * rr);
+        c.stroke();
+      }
+    };
+    drawPart(arm, R.shade(skinFill, -0.06), line);
+    const thumb = parts[0], fingers = parts.slice(1).sort((a, b) => a.d - b.d);
+    const thumbUnder = thumb.d < palmDepth - 4 * k;
+    if (thumbUnder) drawFinger(thumb);
+    drawPart(palm, skinFill, line);
+    // jointures : petits arcs sur le dos de la main
+    c.lineWidth = lw * 0.8;
+    c.strokeStyle = R.alpha(line, 0.28);
+    parts.slice(1).forEach((p) => {
+      const q = p.pts[0];
+      c.beginPath();
+      c.arc(q.x, q.y + q.r * 0.25, q.r * 0.55, Math.PI * 1.15, Math.PI * 1.85);
+      c.stroke();
+    });
+    if (!thumbUnder) drawFinger(thumb);
+    fingers.forEach(drawFinger);
+  }
+
   // ---------- Cinématique inverse ----------
   // Chaîne plane : longueurs ls, flexions couplées (rel), cible (tx le long, ty vers le bas).
   function solveChain(ls, rel, tx, ty, maxBend) {
@@ -604,34 +1087,48 @@ vec3 vgrad(vec3 p) { float e = 0.35, c = vn(p); return vec3(vn(p + vec3(e,0,0)) 
   H3.draw = function (ctx, o) {
     const t0 = performance.now();
     draw(ctx, o);
+    if (H3.collect) H3.collect(H3.measure(), o);
     const dt = performance.now() - t0;
     frames++;
     ema = frames < 10 ? dt : ema * 0.95 + dt * 0.05;
-    if (frames > 120 && ema > 40) {
-      H3.failed = true;
-      H3.ready = false;
-      if (PA.app && PA.app.toast) PA.app.toast('Mains 3D trop lentes sur cet appareil : dessin simple activé');
+    if (frames > 120 && ema > 40 && cfg.guard !== false) {
+      H3.glFailed = true;
+      if (PA.app && PA.app.toast) PA.app.toast('Mains 3D trop lentes sur cet appareil : main dessinée activée');
     }
   };
-  function draw(ctx, o) {
+  // Pose des deux mains (commun au rendu 3D et à la main dessinée).
+  function prepare(ctx, o) {
     const order = PA.hands.update(ctx, o);
     const st = o.state, s = o.s;
-    // regard incliné comme assis au piano ; si le clavier est dessiné très écrasé, on regarde
-    // un peu plus de biais pour que les touches gardent leur longueur réelle (15 cm)
+    // regard presque de dessus, comme le pianiste qui regarde ses mains
     const g = Math.max(cfg.gMin, Math.min(cfg.gMax, o.kbH / (6.4 * s))), ce = Math.sqrt(1 - g * g);
     o.g = g;
     o.ce = ce;
     // les doigts levés dépassent un peu au-dessus du clavier : on garde une marge
     const top = Math.max(0, Math.floor(o.kbTop - 75 * (s / 23.5))), hh = Math.ceil(o.h - top);
+    o.top = top;
+    o.hh = hh;
+    const px = (o.px = s / 23.5); // pixels par millimètre
+    const scale = (s / KEY_M) * MODEL_K;
+    ['L', 'R'].forEach((hd) => {
+      const M = models[hd], hs = st[hd];
+      M.root.visible = !!(hs && hs.tips);
+      if (M.root.visible) poseHand(M, hs, o, px, scale, o.raised === hd);
+    });
+    return order;
+  }
+
+  function draw(ctx, o) {
+    if (!renderer) initGL();
+    const order = prepare(ctx, o);
+    const st = o.state, s = o.s, top = o.top, hh = o.hh, px = o.px, g = o.g, ce = o.ce;
     const pr = Math.min(lightDevice() ? 1.5 : 2, o.dpr || 1);
-    const px = s / 23.5; // pixels par millimètre
     renderer.toneMappingExposure = cfg.exposure;
     scene.environmentIntensity = cfg.env;
     sun.intensity = cfg.sun;
     hemi.intensity = cfg.hemi;
     rim.intensity = cfg.rim;
     rim.position.set(cfg.rimDir[0], cfg.rimDir[1], cfg.rimDir[2]);
-    const scale = (s / KEY_M) * MODEL_K;
     if (renderer.getPixelRatio() !== pr) renderer.setPixelRatio(pr);
     const sz = renderer.getSize(tmp.size || (tmp.size = new T.Vector2()));
     if (sz.x !== o.w || sz.y !== hh) renderer.setSize(o.w, hh, false);
@@ -644,8 +1141,6 @@ vec3 vgrad(vec3 p) { float e = 0.35, c = vn(p); return vec3(vn(p + vec3(e,0,0)) 
     camera.bottom = -(top + hh);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    o.top = top;
-    o.hh = hh;
     // ombre : plan sur les touches, soleil au-dessus du centre de la zone
     const cz = (top + hh / 2) / g;
     catcher.scale.set(o.w * 1.4, (hh / g) * 2, 1);
@@ -664,8 +1159,7 @@ vec3 vgrad(vec3 p) { float e = 0.35, c = vn(p); return vec3(vn(p + vec3(e,0,0)) 
     }
     const sk = (PA.hands.skinColors || {})[o.skin] || { base: '#e2ad88', nail: '#f0d3c6' };
     ['L', 'R'].forEach((hd) => {
-      const M = models[hd], hs = st[hd];
-      M.root.visible = !!(hs && hs.tips);
+      const M = models[hd];
       if (!M.root.visible) return;
       M.skin.color.set(sk.base);
       // sous la lumière chaude de la scène, la teinte paraît plus saturée qu'en 2D : on compense
@@ -674,7 +1168,6 @@ vec3 vgrad(vec3 p) { float e = 0.35, c = vn(p); return vec3(vn(p + vec3(e,0,0)) 
       M.armSkin.color.copy(M.skin.color);
       M.nailMat.color.set(sk.nail).lerp(M.skin.color, 0.5);
       M.sleeveMat.color.set(o.colors[hd]).lerp(tmp.grey || (tmp.grey = new T.Color(0x2a2d36)), 0.55);
-      poseHand(M, hs, o, px, scale, o.raised === hd);
     });
     renderer.render(scene, camera);
     // halos sous les doigts qui jouent, puis l'image 3D, puis les numéros
@@ -684,6 +1177,14 @@ vec3 vgrad(vec3 p) { float e = 0.35, c = vn(p); return vec3(vn(p + vec3(e,0,0)) 
     ctx.clip();
     order.forEach((hd) => st[hd] && st[hd].tips && PA.hands.contacts(ctx, st[hd], o.colors[hd], s));
     ctx.drawImage(renderer.domElement, 0, top, o.w, hh);
+    overlay(ctx, o, order);
+    ctx.restore();
+  }
+
+
+  // Numéros des doigts et libellé de chaque main, par-dessus le rendu.
+  function overlay(ctx, o, order) {
+    const st = o.state, s = o.s;
     order.forEach((hd) => {
       const M = models[hd], hs = st[hd];
       if (!M.root.visible) return;
@@ -710,12 +1211,11 @@ vec3 vgrad(vec3 p) { float e = 0.35, c = vn(p); return vec3(vn(p + vec3(e,0,0)) 
       const ly = Math.min(lp.y, o.h - 12);
       if (ly > o.kbTop + o.kbH + 8) label(ctx, lp.x, ly, hd, o.colors[hd], s);
     });
-    ctx.restore();
   }
 
+  // Projection de la vue (orthographique inclinée) : x écran = x, y écran = z·sin e − hauteur·cos e.
   function toScreen(p, o) {
-    const v = tmp.v[5].copy(p).project(camera);
-    return { x: ((v.x + 1) / 2) * o.w, y: o.top + ((1 - v.y) / 2) * o.hh };
+    return { x: p.x, y: p.z * o.g - p.y * o.ce };
   }
 
   function label(ctx, x, y, hd, col, s) {
@@ -739,6 +1239,7 @@ vec3 vgrad(vec3 p) { float e = 0.35, c = vn(p); return vec3(vn(p + vec3(e,0,0)) 
     const zOf = (Y, y) => (Y + y * ce) / g; // profondeur d'un point vu en Y à la hauteur y
     // orientation : doigts vers le fond du clavier, tournés de th ; dos de la main vers le haut
     const fw = new T.Vector3(Math.sin(hs.th), 0, (-Math.cos(hs.th) * (o.fy || 1)) / g).normalize();
+    if (cfg.solver !== 'old' && M.yaw) fw.applyAxisAngle(tmp.Y || (tmp.Y = new T.Vector3(0, 1, 0)), M.yaw);
     M.fw = fw;
     const fwP = fw.clone().multiplyScalar(Math.cos(cfg.pitch)).add(new T.Vector3(0, Math.sin(cfg.pitch), 0)).normalize();
     const up = new T.Vector3(0, 1, 0);
@@ -774,9 +1275,116 @@ vec3 vgrad(vec3 p) { float e = 0.35, c = vn(p); return vec3(vn(p + vec3(e,0,0)) 
     M.root.quaternion.copy(q);
     M.root.position.copy(K).sub(M.mcpC.clone().applyQuaternion(q).multiplyScalar(scale));
     M.root.updateMatrixWorld(true);
-    // cibles ramenées dans le repère du modèle
-    const inv = new T.Matrix4().copy(M.root.matrixWorld).invert();
-    for (let i = 0; i < 5; i++) poseFinger(M, i, targets[i].clone().applyMatrix4(inv));
+    M.px = px;
+    M.tgtW = targets;
+    for (let i = 0; i < 5; i++) M.on[i] = hs.tips[i + 1].on;
+    M.press = hs.tips.slice(1).map((t) => t.press);
+    if (cfg.solver === 'old') {
+      // cibles ramenées dans le repère du modèle
+      const inv = new T.Matrix4().copy(M.root.matrixWorld).invert();
+      for (let i = 0; i < 5; i++) poseFinger(M, i, targets[i].clone().applyMatrix4(inv));
+      M.root.updateMatrixWorld(true);
+      return;
+    }
+    // La main se recale d'elle-même pour que les doigts qui jouent atteignent leurs touches
+    // sans sortir de leurs limites (départ : le recalage de l'image précédente).
+    const base = M.root.position.clone();
+    const on = use.length > 0;
+    if (!on) {
+      M.corr.multiplyScalar(0.9);
+      M.yaw = (M.yaw || 0) * 0.9;
+    }
+    const inv = new T.Matrix4();
+    const res = new T.Vector3(), tl = new T.Vector3();
+    for (let it = 0; it < (on ? 3 : 1); it++) {
+      M.root.position.copy(base).add(M.corr);
+      M.root.updateMatrixWorld(true);
+      inv.copy(M.root.matrixWorld).invert();
+      const loc = targets.map((t) => t.clone().applyMatrix4(inv));
+      const sols = [];
+      for (let i = 1; i < 5; i++) {
+        sols[i] = solveFinger(M, i, loc[i]);
+        // doigt libre : écart adouci, plus proche de la main au repos
+        if (!M.on[i]) sols[i].alpha *= 0.7;
+      }
+      spreadIdle(M, sols, loc);
+      const th = solveThumb(M, loc[0], M.on[0]);
+      res.set(0, 0, 0);
+      // les notes qui sonnent comptent plus que celles qui arrivent (écart trop grand : la main
+      // reste sur ce qui joue et le doigt suivant attend)
+      const wt = (i) => 0.25 + 0.75 * hs.tips[i + 1].press;
+      let n = 0;
+      const tip0 = applyThumb(M, th);
+      if (M.on[0]) {
+        res.addScaledVector(tl.copy(loc[0]).sub(tip0), wt(0));
+        n += wt(0);
+      }
+      for (let i = 1; i < 5; i++) {
+        const tip = applyFinger(M, i, sols[i]);
+        if (M.on[i]) {
+          res.addScaledVector(tl.copy(loc[i]).sub(tip), wt(i));
+          n += wt(i);
+        }
+      }
+      if (!n) break;
+      // rotation de la main (autour de la verticale) qui rapprocherait les bouts de leurs cibles :
+      // appliquée à l'image suivante, ce qui la lisse
+      if (it === 0 && n >= 2) {
+        let cx = 0, cz = 0, sx = 0, sd = 0, sw = 0;
+        const W = [];
+        for (let i = 0; i < 5; i++) {
+          if (!M.on[i]) continue;
+          const tw = M.chains[i].bones[3].getWorldPosition(new T.Vector3());
+          const w = 0.25 + 0.75 * hs.tips[i + 1].press;
+          W.push([tw, targets[i], w]);
+          cx += targets[i].x * w;
+          cz += targets[i].z * w;
+          sw += w;
+        }
+        cx /= sw;
+        cz /= sw;
+        W.forEach(([a, b, w]) => {
+          const ax = a.x - cx, az = a.z - cz, bx = b.x - cx, bz = b.z - cz;
+          sx += (az * bx - ax * bz) * w; // rotation autour de +y (sens trigo vu de dessus)
+          sd += (ax * bx + az * bz) * w;
+        });
+        const dpsi = Math.atan2(sx, sd);
+        M.yaw = clamp((M.yaw || 0) + 0.5 * dpsi, -0.4, 0.4);
+      }
+      // écart moyen ramené dans le monde (le modèle est à l'échelle `scale`)
+      res.multiplyScalar(1 / n).applyQuaternion(q).multiplyScalar(scale);
+      if (res.length() < 0.6 * px) break;
+      M.corr.addScaledVector(res, 0.85);
+      // la main ne part pas trop loin de sa place, ni dans les touches
+      M.corr.y = clamp(M.corr.y, -14 * px, 10 * px);
+      const hz = Math.hypot(M.corr.x, M.corr.z), mx = 30 * px;
+      if (hz > mx) {
+        M.corr.x *= mx / hz;
+        M.corr.z *= mx / hz;
+      }
+    }
     M.root.updateMatrixWorld(true);
+  }
+
+  // Doigts libres : pas collés ni croisés avec leurs voisins (écart minimal entre les bouts).
+  function spreadIdle(M, sols, loc) {
+    const lat = (i) => {
+      const an = M.anat[i], L = an.len[0] + an.len[1] * 0.8;
+      return M.side * (an.P0.dot(M.t) + Math.sin(sols[i].alpha) * L);
+    };
+    const L = (i) => M.anat[i].len[0] + M.anat[i].len[1] * 0.8;
+    const gap = 0.016;
+    for (let pass = 0; pass < 2; pass++)
+      for (let i = 1; i < 4; i++) {
+        // l'index est le plus du côté du pouce (t croissant)
+        const d = lat(i) - lat(i + 1);
+        if (d >= gap) continue;
+        const need = gap - d;
+        const fi = !M.on[i], fj = !M.on[i + 1];
+        if (!fi && !fj) continue;
+        const share = fi && fj ? 0.5 : 1;
+        if (fi) sols[i].alpha = clamp(sols[i].alpha + (M.side * need * share) / L(i), ...limA(M, i));
+        if (fj) sols[i + 1].alpha = clamp(sols[i + 1].alpha - (M.side * need * share) / L(i + 1), ...limA(M, i + 1));
+      }
   }
 })();

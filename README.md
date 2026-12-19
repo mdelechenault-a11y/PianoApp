@@ -140,7 +140,7 @@ Pur HTML, CSS et JavaScript, sans compilation. Seule dépendance : [OpenSheetMus
 | `js/app.js` | Navigation, import, réglages |
 | `js/fingering.js` | Doigtés automatiques |
 | `js/hands.js` | Pose des mains (où va chaque doigt, croisements) et dessin 2D de secours |
-| `js/hands3d.js` | Mains en 3D : chargement du modèle, cinématique inverse, rendu three.js |
+| `js/hands3d.js` | Mains 3D et main dessinée : modèle, poses anatomiques, rendu three.js ou 2D |
 | `vendor/three/` | three.js (licence MIT), avec le chargeur glTF |
 | `vendor/hands/` | Modèles de mains articulées WebXR Input Profiles (licence MIT) |
 | `js/library-view.js` | Bibliothèque : cartes / grille / liste, recherche, filtres, tri, catalogue en ligne |
@@ -192,8 +192,18 @@ Les mains 3D utilisent les modèles de mains articulées du projet [WebXR Input 
 
 Comment elles sont posées :
 - la pose de chaque main (où va chaque doigt, quelle main passe dessus quand elles se croisent) est calculée par `js/hands.js` ;
-- `js/hands3d.js` place la main au-dessus des touches, puis plie chaque doigt (trois phalanges, flexions liées comme sur une vraie main) pour que son bout arrive sur la touche ;
-- le modèle d'origine est assez grossier : il est lissé au chargement (subdivision de Loop), avec des ongles, un avant-bras et une manche de la couleur de la main ;
-- la caméra regarde le clavier en biais, comme assis au piano, tout en restant alignée sur le clavier dessiné.
+- `js/hands3d.js` place la main au-dessus des touches et plie chaque doigt avec les seuls mouvements d'une vraie main :
+  - jointure : flexion et un peu d'écartement, dans des limites par doigt ;
+  - deux autres articulations : simples charnières, la dernière liée à celle du milieu ;
+  - pouce : pivote à sa base dans un cône limité, puis plie à deux charnières ;
+  - aucune torsion ; les doigts libres ne se croisent pas ;
+  - si un doigt n'atteint pas sa touche, c'est la main entière qui se recale ;
+- le modèle d'origine est assez grossier : il est lissé au chargement (subdivision de Loop), avec des ongles, un avant-bras, des plis de peau et une manche de la couleur de la main ;
+- la caméra regarde le clavier presque de dessus, comme le pianiste qui regarde ses mains, tout en restant alignée sur le clavier dessiné.
 
-Les mains 3D se chargent à la première utilisation (environ 900 Ko, ensuite en cache hors ligne). En attendant, ou si l'appareil n'a pas WebGL ou est trop lent, c'est le dessin 2D qui s'affiche.
+Rendus proposés dans les réglages :
+- **3D réaliste** : rendu three.js (WebGL) ;
+- **Main dessinée** : contour propre, semi-transparent, tracé sur le même squelette anatomique (pas besoin de WebGL) ;
+- **Dessin simple** : l'ancien dessin 2D, sans chargement.
+
+Les mains 3D se chargent à la première utilisation (environ 900 Ko, ensuite en cache hors ligne). En attendant, c'est le dessin simple qui s'affiche ; si l'appareil n'a pas WebGL ou est trop lent pour la 3D, c'est la main dessinée.
