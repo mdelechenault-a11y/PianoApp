@@ -1,6 +1,6 @@
 // Service worker : l'appli fonctionne hors connexion une fois ouverte.
 // Changer VERSION à chaque mise à jour pour renouveler le cache.
-const VERSION = 'pianissimo-v4';
+const VERSION = 'pianissimo-v5';
 const SAMPLES = 'pianissimo-samples-v1';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
@@ -10,7 +10,8 @@ const SHELL = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' : on ignore la copie gardée par le navigateur, pour avoir vraiment la nouvelle version.
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -36,8 +37,10 @@ self.addEventListener('fetch', (e) => {
   }
   if (url.origin !== self.location.origin) return;
   // Fichiers de l'appli : réseau d'abord (pour avoir les mises à jour), cache si hors ligne.
+  // cache: 'no-cache' : le navigateur vérifie auprès du serveur au lieu de resservir une copie
+  // de moins de 10 minutes (GitHub Pages), sinon une mise à jour pouvait rester invisible.
   e.respondWith(
-    fetch(req).then((res) => {
+    fetch(url.href, { cache: 'no-cache', credentials: 'same-origin' }).then((res) => {
       if (res.ok) {
         const copy = res.clone();
         caches.open(VERSION).then((c) => c.put(req, copy));

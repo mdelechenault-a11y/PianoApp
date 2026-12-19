@@ -7,9 +7,25 @@
 
   // ---------- Service worker (hors connexion) ----------
   SYS.registerSW = function () {
-    if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-      navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));
-    }
+    if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker
+      .register('sw.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        // On vérifie s'il y a une nouvelle version à chaque retour sur l'appli.
+        document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && reg.update().catch(() => {}));
+      })
+      .catch((e) => console.warn('SW', e));
+    // Une nouvelle version vient d'être installée : on propose de recharger.
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || document.querySelector('#updateBar')) return;
+      const bar = document.createElement('div');
+      bar.id = 'updateBar';
+      bar.innerHTML = '✨ Une nouvelle version de l’appli est prête. <button class="btn small primary">Recharger</button> <button class="btn small ghost" aria-label="Plus tard">✕</button>';
+      bar.querySelector('.primary').onclick = () => location.reload();
+      bar.querySelector('.ghost').onclick = () => bar.remove();
+      document.body.appendChild(bar);
+    });
   };
 
   // Proposition d'installation (Chrome / Android).

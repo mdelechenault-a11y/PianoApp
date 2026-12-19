@@ -291,3 +291,4 @@ canvas.spark { width: 120px; height: 28px; display: block; }
   .summary { grid-column: 1; }
   .lesson-list { width: 220px; }
 }
+#updateBar { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 70; background: var(--panel2); border: 1px solid var(--accent); border-radius: 12px; padding: .55rem .9rem; display: flex; gap: .6rem; align-items: center; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
