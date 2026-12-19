@@ -1,6 +1,6 @@
 // Service worker : l'appli fonctionne hors connexion une fois ouverte.
 // Changer VERSION à chaque mise à jour pour renouveler le cache.
-const VERSION = 'pianissimo-v6';
+const VERSION = 'pianissimo-v7';
 const SAMPLES = 'pianissimo-samples-v1';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/style.css',

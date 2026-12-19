@@ -183,6 +183,21 @@ mark { background: rgba(255,209,102,.28); color: inherit; border-radius: 3px; pa
 .import-tile:hover { border-color: var(--accent); background: rgba(79,180,255,.05); }
 .import-tile .plus { font-size: 2rem; color: var(--accent); line-height: 1; }
 
+/* catalogue en ligne */
+.card.song.online .cover { background: radial-gradient(120% 90% at 85% 0%, hsl(calc(var(--h) + 35) 35% 30%), transparent 60%), linear-gradient(150deg, hsl(var(--h) 30% 22%), hsl(calc(var(--h) + 25) 35% 10%)); }
+.chip.okc, .tag.okc { color: var(--ok); }
+.tag.okc { background: rgba(61,220,132,.12); }
+.play-fab.wait { background: var(--panel2); color: var(--text); opacity: 1; transform: none; }
+.yrs { color: var(--muted); font-size: .8em; opacity: .8; }
+.online-promo {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding: 1.1rem 1.3rem; border-radius: var(--radius);
+  border: 1px solid var(--line); background: radial-gradient(80% 140% at 100% 0%, rgba(79,180,255,.16), transparent 60%), var(--panel);
+}
+.online-promo p { margin: .25rem 0 0; max-width: 640px; }
+.more-btn { grid-column: 1 / -1; justify-self: center; margin-top: .4rem; }
+.v-list .more-btn { margin: .8rem auto 0; display: block; }
+#onlineMeta { font-family: system-ui, sans-serif; }
+
 /* ---------- vue Grille compacte ---------- */
 .v-grid .cover { aspect-ratio: 16 / 7; }
 .v-grid .cover-name { font-size: 1.05rem; }

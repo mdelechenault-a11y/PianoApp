@@ -35,6 +35,10 @@ On peut aussi toucher ou cliquer le clavier à l'écran ; plusieurs doigts sont 
   - Recherche instantanée sur le titre, le compositeur ou l'artiste, et le dossier, sans tenir compte des accents. Touche « / » pour y aller directement.
   - Filtres : provenance, niveau, compositeur, dossier, format (partition ou MIDI), avec le nombre de morceaux pour chaque choix.
   - Tri : niveau, titre, compositeur, durée, joués récemment, meilleur score, ajoutés récemment.
+- **Catalogue gratuit en ligne** : plusieurs centaines de morceaux pour piano seul (The Mutopia Project : domaine public ou Creative Commons).
+  - Ils apparaissent dans la recherche, à la suite de tes morceaux, ou via le filtre « 🌐 En ligne ».
+  - Pour chacun : 🔊 écouter le début, ⬇ télécharger et jouer, ou ＋ ajouter à « Mes morceaux » (dossier « Catalogue »).
+  - Le niveau est estimé à partir du fichier.
 - **Dossiers** (étiquettes) et **niveaux** pour classer ses morceaux.
 - **24 morceaux inclus**, classés du plus facile au plus difficile :
   - 6 airs et pièces simples (Au clair de la lune, Ode à la joie, Menuet en Sol…) ;
@@ -122,10 +126,21 @@ Pur HTML, CSS et JavaScript, sans compilation. Seule dépendance : [OpenSheetMus
 | `js/lessons.js`, `js/lessons-extra.js` | Contenu du parcours d'apprentissage |
 | `js/learn-view.js` | Moteur des exercices (notes, accords, choix, rythme, chrono) |
 | `js/app.js` | Navigation, import, réglages |
-| `js/library-view.js` | Bibliothèque : cartes / grille / liste, recherche, filtres, tri |
+| `js/library-view.js` | Bibliothèque : cartes / grille / liste, recherche, filtres, tri, catalogue en ligne |
+| `tools/build-catalog.py` | Construit le catalogue en ligne (`catalog/`) |
 | `sw.js`, `manifest.webmanifest` | Application installable et hors connexion |
 
 Quand tu modifies un fichier, change `VERSION` dans `sw.js` pour que les appareils récupèrent la nouvelle version.
+
+## Catalogue en ligne : comment il marche
+
+Mutopia n'autorise pas une page web externe à télécharger ses fichiers : le navigateur bloque ces requêtes (pas d'en-têtes CORS). L'appli utilise donc une copie, rangée à côté d'elle dans `catalog/` :
+- `catalog/catalog.json` : titre, compositeur, époque, licence, lien d'origine, durée, niveau estimé ;
+- `catalog/mutopia/*.mid` : les fichiers.
+
+`tools/build-catalog.py` construit ce catalogue. Le workflow GitHub `.github/workflows/catalog.yml` le relance chaque lundi et à la demande (onglet *Actions* → *Catalogue en ligne* → *Run workflow*). Il n'enregistre et ne republie le site que si quelque chose a changé.
+
+Les fichiers du catalogue gardent leur licence d'origine (domaine public, CC BY, CC BY-SA), indiquée sur chaque carte avec un lien vers la page Mutopia du morceau.
 
 ## Morceaux inclus : sources et licences
 

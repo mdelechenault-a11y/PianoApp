@@ -69,9 +69,10 @@
   const tagsOf = (e) => e.tags || [];
   const isScore = (e) => e.kind === 'musicxml';
   const prog = (e) => PA.progress.get('song:' + e.id);
-  const duration = (e) => (e.parsed ? e.parsed.duration : 0);
+  const duration = (e) => (e.parsed ? e.parsed.duration : e.dur || 0);
 
   function haystack(e) {
+    if (e.online) return e._hay || (e._hay = norm([e.title, e.composer, e.cat.years, e.cat.opus, e.cat.style, tagsOf(e).join(' '), e.level, 'midi en ligne catalogue', e.source].join(' ')));
     return norm([e.title, e.composer, tagsOf(e).join(' '), e.level, isScore(e) ? 'partition musicxml' : 'midi', e.source, e.builtin ? 'inclus' : 'mes morceaux importe'].join(' '));
   }
   // facette ignorée = celle dont on calcule les compteurs
@@ -81,7 +82,7 @@
       const h = haystack(e);
       if (!ts.every((t) => h.includes(t))) return false;
     }
-    if (skip !== 'src' && state.src && (state.src === 'mine') === !!e.builtin) return false;
+    if (skip !== 'src' && state.src && !e.online && (state.src === 'mine') === !!e.builtin) return false;
     if (skip !== 'level' && state.level && e.level !== state.level) return false;
     if (skip !== 'composer' && state.composer && composerKey(e.composer) !== state.composer) return false;
     if (skip !== 'tag' && state.tag && !tagsOf(e).includes(state.tag)) return false;
@@ -192,16 +193,227 @@
       <div class="c-act">${tools(e)}<button class="btn primary small" data-act="play" ${e.error ? 'disabled' : ''}>▶ Jouer</button></div>
     </article>`;
   }
-  const listHead = () => {
+  const listHead = (online) => {
     const by = S.get('libSort');
     const h = (k, label, cls) => `<button class="lh ${cls}${by === k ? ' on' : ''}" data-sort="${k}">${label}${by === k ? ' ▾' : ''}</button>`;
-    return `<div class="list-head"><span></span>${h('title', 'Titre', 'c-title')}${h('composer', 'Compositeur / artiste', 'c-artist')}${h('level', 'Niveau', 'c-level')}${h('duration', 'Durée', 'c-dur')}${h('best', 'Score', 'c-best')}<span class="c-act"></span></div>`;
+    return `<div class="list-head"><span></span>${h('title', 'Titre', 'c-title')}${h('composer', 'Compositeur / artiste', 'c-artist')}${h('level', 'Niveau', 'c-level')}${h('duration', 'Durée', 'c-dur')}${online ? '<span class="lh c-best">Licence</span>' : h('best', 'Score', 'c-best')}<span class="c-act"></span></div>`;
   };
+
+
+  // ---------- Catalogue gratuit en ligne ----------
+  // Copie du catalogue « piano seul » de Mutopia, tenue à jour chaque semaine sur le site de
+  // l'appli (Mutopia ne permet pas à une page web de télécharger ses fichiers directement).
+  const STYLES = { 'Popular / Dance': 'Populaire / danse', Baroque: 'Baroque', Classical: 'Classique', Romantic: 'Romantique', Modern: 'Moderne', Renaissance: 'Renaissance', Medieval: 'Médiéval', Popular: 'Populaire', Folk: 'Traditionnel', Hymn: 'Cantique', Technique: 'Études / technique', Jazz: 'Jazz', Ragtime: 'Ragtime', March: 'Marche', Dance: 'Danse', Song: 'Chanson' };
+  const shortLicense = (l) => (/public domain/i.test(l) ? 'Domaine public' : String(l || '').replace(/Creative Commons Attribution-ShareAlike/i, 'CC BY-SA').replace(/Creative Commons Attribution/i, 'CC BY'));
+  const cat = { items: null, loading: null, error: '', updated: '' };
+  function loadCatalog() {
+    if (cat.items || cat.loading) return cat.loading;
+    cat.error = '';
+    if (location.protocol === 'file:') {
+      cat.error = 'Le catalogue en ligne n’est disponible que depuis l’adresse web de l’appli.';
+      return null;
+    }
+    cat.loading = fetch('catalog/catalog.json')
+      .then((r) => {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then((d) => {
+        cat.updated = d.updated;
+        cat.items = d.items.map((it) => ({
+          id: 'cat:' + it.id, online: true, cat: it, title: it.title, composer: it.composer, level: it.level,
+          tags: [STYLES[it.style] || it.style].filter(Boolean), kind: 'midi', dur: it.dur,
+          added: Date.parse(String(it.added || '').replace(/\//g, '-')) || 0, source: it.source, license: it.license, url: it.page,
+        }));
+        cat.loading = null;
+        render();
+      })
+      .catch(() => {
+        cat.error = 'Catalogue en ligne indisponible : vérifie ta connexion Internet.';
+        cat.loading = null;
+        render();
+      });
+    return cat.loading;
+  }
+  const owned = (e) => PA.app.songs.find((s) => s.catalogId === e.cat.id);
+  const busy = new Set();
+
+  // Illustration d'un morceau du catalogue : une portée et quelques notes (on n'a pas encore le fichier).
+  function staffCover(e) {
+    let h = hash(e.cat.id), body = '';
+    const rnd = () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0) % 1000) / 1000;
+    for (let i = 0; i < 5; i++) body += `<line x1="0" x2="300" y1="${64 + i * 12}" y2="${64 + i * 12}" stroke="#fff" stroke-opacity=".22" stroke-width="1.2"/>`;
+    let x = 22, step = 0;
+    while (x < 290) {
+      step = Math.max(-5, Math.min(5, step + Math.round(rnd() * 4 - 2)));
+      const y = 88 - step * 6;
+      body += `<ellipse cx="${x}" cy="${y}" rx="5.6" ry="4.2" transform="rotate(-20 ${x} ${y})" fill="#fff" fill-opacity=".7"/><line x1="${x + 5}" x2="${x + 5}" y1="${y}" y2="${y - 26}" stroke="#fff" stroke-opacity=".55" stroke-width="1.3"/>`;
+      x += 18 + rnd() * 22;
+    }
+    return `<svg class="roll" viewBox="0 0 300 180" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${body}</svg>`;
+  }
+  function onlineCard(e, ts) {
+    const own = owned(e), wait = busy.has(e.id);
+    const who = esc(e.composer) + (e.cat.years ? ` <span class="yrs">(${esc(e.cat.years)})</span>` : '');
+    return `<article class="card song online" data-cat="${esc(e.id)}" tabindex="0" style="--h:${hueOf(e)}" aria-label="${esc(e.title)}">
+      <div class="cover">${staffCover(e)}
+        <span class="cover-name">${esc(surname(e.composer) || e.title)}</span>
+        <div class="cover-badges"><span class="chip" title="Catalogue gratuit en ligne">🌐 ${esc(e.source.replace(' Project', ''))}</span>${own ? '<span class="chip okc">✓ ajouté</span>' : ''}</div>
+        <div class="card-tools"><button class="btn ghost small" data-act="listen" title="Écouter le début">${preview && preview.id === e.id ? '⏹' : '🔊'}</button>${own ? '' : '<button class="btn ghost small" data-act="add" title="Ajouter à mes morceaux sans jouer">＋</button>'}</div>
+        <button class="play-fab${wait ? ' wait' : ''}" data-act="get" title="${own ? 'Jouer' : 'Télécharger et jouer'}">${wait ? '…' : own ? '▶' : '⬇'}</button>
+      </div>
+      <div class="s-body">
+        <div class="song-title">${highlight(e.title, ts)}</div>
+        <div class="s-artist">${highlight(e.composer, ts)}${e.cat.years ? ` <span class="yrs">(${esc(e.cat.years)})</span>` : ''}</div>
+        <div class="s-meta"><span title="Niveau estimé d’après le fichier">${levelBadge(e.level)}</span><span class="dur">⏱ ${fmtTime(e.dur)}</span></div>
+        <div class="s-foot"><div class="tags">${tagsOf(e).map((t) => `<span class="tag">${highlight(t, ts)}</span>`).join('')}</div><span class="src" title="${esc(e.license)}"><a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(shortLicense(e.license))}</a></span></div>
+      </div>
+    </article>`;
+  }
+  function onlineRow(e, ts) {
+    const own = owned(e), wait = busy.has(e.id);
+    return `<article class="card song row-song online" data-cat="${esc(e.id)}" tabindex="0" style="--h:${hueOf(e)}">
+      <div class="thumb">${staffCover(e)}</div>
+      <div class="c-title"><div class="song-title">${highlight(e.title, ts)}</div><div class="sub">${highlight(e.composer, ts)}${levelBadge(e.level)}</div><div class="tags">${tagsOf(e).map((t) => `<span class="tag">${highlight(t, ts)}</span>`).join('')}${own ? '<span class="tag okc">✓ ajouté</span>' : ''}</div></div>
+      <div class="c-artist">${highlight(e.composer, ts)}</div>
+      <div class="c-level"><span title="Niveau estimé">${levelBadge(e.level)}</span></div>
+      <div class="c-dur">${fmtTime(e.dur)}</div>
+      <div class="c-best"><a class="src" href="${esc(e.url)}" target="_blank" rel="noopener" title="${esc(e.license)}">${esc(shortLicense(e.license))}</a></div>
+      <div class="c-act"><button class="btn ghost small" data-act="listen" title="Écouter le début">${preview && preview.id === e.id ? '⏹' : '🔊'}</button><button class="btn primary small" data-act="get" ${wait ? 'disabled' : ''}>${wait ? '…' : own ? '▶ Jouer' : '⬇ Jouer'}</button></div>
+    </article>`;
+  }
+  // Section « En ligne » : résultats de la recherche, ou tout le catalogue en mode « En ligne ».
+  function renderOnline(view, ts) {
+    const sec = $('#secOnline'), box = $('#libOnline');
+    const onlineMode = state.src === 'online';
+    box.className = 'songs v-' + view;
+    const searching = ts.length > 0 && !state.src;
+    const meta = cat.updated ? `<span class="muted small">Mutopia Project · mis à jour le ${new Date(cat.updated).toLocaleDateString('fr-FR')}</span>` : '';
+    $('#onlineMeta').innerHTML = meta;
+    if (!onlineMode && !searching) {
+      // invitation à explorer le catalogue
+      sec.hidden = !!state.src || activeCount() > 0;
+      $('#cntOnline').textContent = '';
+      box.className = '';
+      box.innerHTML = `<div class="online-promo"><div><b>Des centaines de morceaux classiques gratuits</b><p class="muted small">Bach, Mozart, Beethoven, Chopin, Schumann, Satie, Joplin… Cherche un titre ou un compositeur : l’appli le télécharge pour toi en un clic.</p></div><button class="btn primary" id="libExplore">🌐 Explorer le catalogue</button></div>`;
+      $('#libExplore').onclick = () => {
+        state.src = 'online';
+        state.tag = state.kind = '';
+        render();
+      };
+      return 0;
+    }
+    sec.hidden = false;
+    if (!cat.items) {
+      $('#cntOnline').textContent = '';
+      box.className = '';
+      box.innerHTML = cat.error ? `<p class="muted">${esc(cat.error)}</p>` : '<p class="muted">⏳ Chargement du catalogue en ligne…</p>';
+      return 0;
+    }
+    const found = sortSongs(cat.items.filter((e) => matches(e)));
+    $('#cntOnline').textContent = found.length;
+    if (!found.length) {
+      sec.hidden = !onlineMode;
+      box.className = '';
+      box.innerHTML = '<p class="muted">Aucun morceau du catalogue ne correspond.</p>';
+      return 0;
+    }
+    const limit = onlineMode ? state.limit || 48 : 8;
+    const item = view === 'list' ? onlineRow : onlineCard;
+    let more = '';
+    if (found.length > limit) {
+      more = onlineMode
+        ? `<button class="btn more-btn" id="onlineMore">Afficher plus (${found.length - limit} autres)</button>`
+        : `<button class="btn more-btn" id="onlineAll">Voir les ${found.length} résultats en ligne →</button>`;
+    }
+    box.innerHTML = (view === 'list' ? listHead(true) : '') + found.slice(0, limit).map((e) => item(e, ts)).join('') + more;
+    const m = $('#onlineMore');
+    if (m) m.onclick = () => ((state.limit = limit + 96), render());
+    const a = $('#onlineAll');
+    if (a) a.onclick = () => ((state.src = 'online'), (state.tag = state.kind = ''), render());
+    box.querySelectorAll('.card.song[data-cat]').forEach((el) => {
+      const e = cat.items.find((x) => x.id === el.dataset.cat);
+      el.onclick = (ev) => {
+        if (ev.target.closest('a')) return;
+        const b = ev.target.closest('[data-act]');
+        const act = b ? b.dataset.act : 'get';
+        if (act === 'listen') listen(e);
+        else addOnline(e, act === 'get');
+      };
+      el.onkeydown = (ev) => {
+        if ((ev.key === 'Enter' || ev.key === ' ') && ev.target === el) {
+          ev.preventDefault();
+          el.click();
+        }
+      };
+    });
+    return found.length;
+  }
+  async function fetchItem(e) {
+    const r = await fetch('catalog/' + e.cat.file);
+    if (!r.ok) throw new Error('téléchargement impossible (HTTP ' + r.status + ')');
+    return r.arrayBuffer();
+  }
+  async function addOnline(e, play) {
+    const own = owned(e);
+    if (own) return play && PA.app.playSong(own.id);
+    if (busy.has(e.id)) return;
+    busy.add(e.id);
+    render();
+    try {
+      const it = e.cat;
+      const entry = await PA.app.addSong({
+        data: await fetchItem(e), kind: 'midi', name: it.file, title: it.title, composer: it.composer, level: it.level,
+        tags: ['Catalogue'].concat(tagsOf(e)), source: it.source, license: it.license, url: it.page, catalogId: it.id,
+      });
+      PA.app.toast(play ? 'Téléchargé : ' + entry.title : 'Ajouté à « Mes morceaux » : ' + entry.title);
+      if (play) {
+        stopPreview();
+        PA.app.playSong(entry.id);
+      }
+    } catch (err) {
+      PA.app.toast('Impossible de récupérer ce morceau : ' + err.message, 4000);
+    } finally {
+      busy.delete(e.id);
+      if (document.body.dataset.view === 'library') render();
+    }
+  }
+  // Écoute des premières secondes, sans rien ajouter.
+  let preview = null;
+  function stopPreview() {
+    if (!preview) return;
+    preview.timers.forEach(clearTimeout);
+    preview.notes.forEach((m) => PA.sound.demoOff(m));
+    preview = null;
+  }
+  async function listen(e) {
+    const same = preview && preview.id === e.id;
+    stopPreview();
+    if (same) return render();
+    PA.audio.ensure();
+    try {
+      const parsed = PA.parseMidi(await fetchItem(e));
+      const hands = PA.guessHands(parsed);
+      const notes = [];
+      parsed.tracks.forEach((t) => !t.drums && (hands[t.id] || 'N') !== 'N' && notes.push(...t.notes));
+      notes.sort((a, b) => a.time - b.time);
+      const t0 = notes.length ? notes[0].time : 0, LEN = 20;
+      const p = (preview = { id: e.id, timers: [], notes: new Set() });
+      notes.filter((n) => n.time - t0 < LEN).forEach((n) => {
+        p.timers.push(setTimeout(() => (PA.sound.demoOn(n.midi, n.vel), p.notes.add(n.midi)), (n.time - t0) * 1000));
+        p.timers.push(setTimeout(() => (PA.sound.demoOff(n.midi), p.notes.delete(n.midi)), (n.time - t0 + Math.min(n.dur, LEN - (n.time - t0))) * 1000));
+      });
+      p.timers.push(setTimeout(() => preview === p && (stopPreview(), render()), LEN * 1000 + 300));
+    } catch (err) {
+      PA.app.toast('Écoute impossible : ' + err.message, 3500);
+    }
+    render();
+  }
 
   // ---------- Barre de filtres ----------
   function facet(name, values) {
     const counts = new Map();
-    PA.app.songs.filter((e) => matches(e, name)).forEach((e) => values(e).forEach((v) => counts.set(v, (counts.get(v) || 0) + 1)));
+    pool().filter((e) => matches(e, name)).forEach((e) => values(e).forEach((v) => counts.set(v, (counts.get(v) || 0) + 1)));
     return counts;
   }
   function chips(name, options, allLabel = 'Tous') {
@@ -209,13 +421,16 @@
     return `<button class="pill${!cur ? ' on' : ''}" data-f="${name}" data-v=""${name === 'tag' ? ' data-tag=""' : ''}>${allLabel}</button>` +
       options.map(([v, label, n]) => `<button class="pill${cur === v ? ' on' : ''}${!n && cur !== v ? ' empty' : ''}" data-f="${name}" data-v="${esc(v)}"${name === 'tag' ? ` data-tag="${esc(v)}"` : ''}>${label}<span class="n">${n || 0}</span></button>`).join('');
   }
+  const pool = () => (state.src === 'online' ? cat.items || [] : PA.app.songs);
   function renderFilters() {
-    const songs = PA.app.songs;
+    const songs = pool();
     // on oublie un filtre devenu sans objet (dossier supprimé…)
     if (state.tag && !songs.some((e) => tagsOf(e).includes(state.tag))) state.tag = '';
     if (state.composer && !songs.some((e) => composerKey(e.composer) === state.composer)) state.composer = '';
 
-    const src = facet('src', (e) => [e.builtin ? 'builtin' : 'mine']);
+    const src = new Map();
+    PA.app.songs.filter((e) => matches(e, 'src')).forEach((e) => src.set(e.builtin ? 'builtin' : 'mine', (src.get(e.builtin ? 'builtin' : 'mine') || 0) + 1));
+    if (cat.items) src.set('online', cat.items.filter((e) => matches(e, 'src')).length);
     const lv = facet('level', (e) => (e.level ? [e.level] : []));
     const tg = facet('tag', tagsOf);
     const kd = facet('kind', (e) => [isScore(e) ? 'score' : 'midi']);
@@ -232,15 +447,18 @@
     const comps = [...names].sort((a, b) => surname(a[1]).localeCompare(surname(b[1]), 'fr'));
 
     const group = (label, html) => `<div class="fgroup"><span class="flabel">${label}</span><div class="fopts">${html}</div></div>`;
-    let html = group('Morceaux', chips('src', [['mine', 'Mes morceaux', src.get('mine')], ['builtin', 'Inclus', src.get('builtin')]]));
+    let html = group('Morceaux', chips('src', [['mine', 'Mes morceaux', src.get('mine')], ['builtin', 'Inclus', src.get('builtin')], ['online', '🌐 En ligne', cat.items ? src.get('online') : '…']]));
     if (levels.length) html += group('Niveau', chips('level', levels.map((l) => [l, levelBadge(l), lv.get(l)])));
     html += group('Compositeur', `<select id="libComposer" class="fsel${state.composer ? ' on' : ''}"><option value="">Tous (${comps.length})</option>${comps.map(([k, n]) => `<option value="${esc(k)}"${state.composer === k ? ' selected' : ''}>${esc(n)} (${cp.get(k) || 0})</option>`).join('')}</select>`);
-    if (tags.length) html += group('Dossier', chips('tag', tags.map((t) => [t, '📁 ' + esc(t), tg.get(t)])));
-    html += group('Format', chips('kind', [['score', '🎼 Partition', kd.get('score')], ['midi', '🎹 MIDI', kd.get('midi')]]));
+    if (tags.length) html += group(state.src === 'online' ? 'Époque / genre' : 'Dossier', chips('tag', tags.map((t) => [t, (state.src === 'online' ? '' : '📁 ') + esc(t), tg.get(t)])));
+    if (state.src !== 'online') html += group('Format', chips('kind', [['score', '🎼 Partition', kd.get('score')], ['midi', '🎹 MIDI', kd.get('midi')]]));
     const box = $('#libFilters');
     box.innerHTML = html;
     box.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => {
-      state[b.dataset.f] = state[b.dataset.f] === b.dataset.v ? '' : b.dataset.v;
+      const f = b.dataset.f;
+      state[f] = state[f] === b.dataset.v ? '' : b.dataset.v;
+      // les dossiers d'ici ne sont pas les genres du catalogue (et inversement)
+      if (f === 'src') (state.tag = ''), (state.kind = ''), (state.limit = 0);
       render();
     }));
     $('#libComposer').onchange = (ev) => {
@@ -251,6 +469,7 @@
   const activeCount = () => ['src', 'level', 'composer', 'tag', 'kind'].filter((k) => state[k]).length + (state.q.trim() ? 1 : 0);
   function clearAll() {
     Object.keys(state).forEach((k) => (state[k] = ''));
+    state.limit = 0;
     $('#libSearch').value = '';
     render();
   }
@@ -265,7 +484,9 @@
     $('#libSort').value = S.get('libSort');
     document.querySelectorAll('#libViewSel button').forEach((b) => b.classList.toggle('on', b.dataset.v === view));
 
-    const all = sortSongs(PA.app.songs.filter((e) => matches(e)));
+    const onlineMode = state.src === 'online';
+    if (onlineMode || ts.length) loadCatalog();
+    const all = onlineMode ? [] : sortSongs(PA.app.songs.filter((e) => matches(e)));
     const mine = all.filter((e) => !e.builtin), builtin = all.filter((e) => e.builtin);
     const anyMine = PA.app.songs.some((e) => !e.builtin);
     const filtering = activeCount() > 0;
@@ -275,24 +496,27 @@
 
     ['#libMine', '#libBuiltin'].forEach((s) => ($(s).className = 'songs v-' + view));
     const secMine = $('#secMine'), secBuiltin = $('#secBuiltin');
-    secMine.hidden = state.src === 'builtin' || (filtering && !mine.length);
-    secBuiltin.hidden = state.src === 'mine' || !builtin.length;
+    secMine.hidden = onlineMode || state.src === 'builtin' || (filtering && !mine.length);
+    secBuiltin.hidden = onlineMode || state.src === 'mine' || !builtin.length;
+    const nOnline = renderOnline(view, ts);
     $('#libMine').innerHTML = mine.length ? wrap(mine, !filtering && view !== 'list' ? importTile : '') : anyMine ? '' : view === 'list' ? '<p class="muted">Aucun morceau importé pour l’instant. Glisse un fichier <b>.mid</b> ou <b>.musicxml</b> ici ou clique sur « Importer ».</p>' : importTile;
     $('#libBuiltin').innerHTML = wrap(builtin);
     $('#cntMine').textContent = mine.length ? mine.length : '';
     $('#cntBuiltin').textContent = builtin.length;
 
     const n = all.length, act = activeCount();
+    const plural = (k) => `<b>${k}</b> morceau${k > 1 ? 'x' : ''}`;
     $('#libSummary').innerHTML = act
-      ? `<span><b>${n}</b> morceau${n > 1 ? 'x' : ''} sur ${PA.app.songs.length}${state.q.trim() ? ` pour « ${esc(state.q.trim())} »` : ''}</span><button class="btn ghost small" id="libClear">✕ Effacer ${act > 1 ? 'les ' + act + ' filtres' : 'le filtre'}</button>`
+      ? `<span>${onlineMode ? `${plural(nOnline)} dans le catalogue en ligne` : `${plural(n)} sur ${PA.app.songs.length}${nOnline ? ` · ${nOnline} en ligne` : ''}`}${state.q.trim() ? ` pour « ${esc(state.q.trim())} »` : ''}</span><button class="btn ghost small" id="libClear">✕ Effacer ${act > 1 ? 'les ' + act + ' filtres' : 'le filtre'}</button>`
       : `<span class="muted">${PA.app.songs.length} morceaux</span>`;
-    $('#libEmpty').hidden = !!n || !filtering;
-    if (!n && filtering) $('#libEmpty').innerHTML = `<div class="big">🎹</div><p>Aucun morceau ne correspond${state.q.trim() ? ` à « ${esc(state.q.trim())} »` : ''}.</p><button class="btn" id="libClear2">Effacer les filtres</button>`;
+    const none = !n && !nOnline && filtering && !(onlineMode && !cat.items && !cat.error) && !(ts.length && cat.loading);
+    $('#libEmpty').hidden = !none;
+    if (none) $('#libEmpty').innerHTML = `<div class="big">🎹</div><p>Aucun morceau ne correspond${state.q.trim() ? ` à « ${esc(state.q.trim())} »` : ''}.</p><button class="btn" id="libClear2">Effacer les filtres</button>`;
     [$('#libClear'), $('#libClear2')].forEach((b) => b && (b.onclick = clearAll));
     const tile = $('#libImportTile');
     if (tile) tile.onclick = () => $('#libFile').click();
 
-    document.querySelectorAll('#view-library .card.song').forEach((el) => {
+    document.querySelectorAll('#view-library .card.song[data-id]').forEach((el) => {
       const id = el.dataset.id;
       el.onclick = (ev) => {
         if (ev.target.closest('a')) return;
@@ -347,5 +571,5 @@
     S.onChange((k) => (k === 'rhColor' || k === 'lhColor') && covers.clear());
   }
 
-  PA.libView = { init, render, state, clear: clearAll };
+  PA.libView = { init, render, state, clear: clearAll, stopPreview, loadCatalog };
 })();

@@ -24,6 +24,7 @@
     if (view === 'learn') PA.learn.draw();
     if (view === 'settings') renderSettings();
     if (view === 'library') renderLibrary();
+    else PA.libView.stopPreview();
     if (view === 'dash') PA.dash.render();
     if (view !== 'learn' && PA.learn.leave) PA.learn.leave();
     PA.system.updateWakeLock();
@@ -152,6 +153,34 @@
     renderLibrary();
   }
 
+  // Ajoute un morceau à « Mes morceaux » à partir de son contenu (fichier importé ou catalogue en ligne).
+  app.addSong = async function (o) {
+    const isXml = o.kind === 'musicxml';
+    let data = o.data, parsed;
+    if (isXml) {
+      const text = typeof data === 'string' ? data : await PA.readMusicXMLBuffer(o.name || 'x.musicxml', data);
+      data = new TextEncoder().encode(text).buffer;
+      parsed = PA.parseMusicXML(text);
+    } else parsed = PA.parseMidi(data);
+    if (!parsed.tracks.length) throw new Error('aucune note trouvée');
+    const fromName = (o.name || '').replace(/\.(mid|midi|kar|musicxml|xml|mxl)$/i, '');
+    const entry = {
+      id: 'u-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+      title: (o.title || (parsed.name && parsed.name.length > 2 && !/^(untitled|sans titre|track ?\d*)$/i.test(parsed.name) ? parsed.name : fromName)).replace(/[_]+/g, ' ').trim(),
+      composer: o.composer || parsed.composer || '',
+      data,
+      kind: isXml ? 'musicxml' : 'midi',
+      added: Date.now(),
+      hands: PA.guessHands(parsed),
+      tags: o.tags || [],
+    };
+    ['level', 'source', 'license', 'url', 'catalogId'].forEach((k) => o[k] && (entry[k] = o[k]));
+    await PA.store.put(entry);
+    entry.parsed = parsed;
+    app.songs.push(entry);
+    return entry;
+  };
+
   async function importFiles(files) {
     let last = null;
     for (const f of files) {
@@ -161,30 +190,7 @@
         continue;
       }
       try {
-        let data, parsed;
-        if (isXml) {
-          const text = await PA.readMusicXMLFile(f);
-          data = new TextEncoder().encode(text).buffer;
-          parsed = PA.parseMusicXML(text);
-        } else {
-          data = await f.arrayBuffer();
-          parsed = PA.parseMidi(data);
-        }
-        if (!parsed.tracks.length) throw new Error('aucune note trouvée');
-        const entry = {
-          id: 'u-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
-          title: (parsed.name && parsed.name.length > 2 && !/^(untitled|sans titre|track ?\d*)$/i.test(parsed.name) ? parsed.name : f.name.replace(/\.(mid|midi|kar|musicxml|xml|mxl)$/i, '')).replace(/[_]+/g, ' ').trim(),
-          composer: parsed.composer || '',
-          data,
-          kind: isXml ? 'musicxml' : 'midi',
-          added: Date.now(),
-          hands: PA.guessHands(parsed),
-          tags: PA.libView.state.tag ? [PA.libView.state.tag] : [],
-        };
-        await PA.store.put(entry);
-        entry.parsed = parsed;
-        app.songs.push(entry);
-        last = entry;
+        last = await app.addSong({ name: f.name, data: await f.arrayBuffer(), kind: isXml ? 'musicxml' : 'midi', tags: PA.libView.state.tag ? [PA.libView.state.tag] : [] });
       } catch (e) {
         toast('Impossible de lire « ' + f.name + ' » : ' + e.message, 4000);
       }
@@ -195,6 +201,7 @@
       app.editTracks(last.id, true);
     }
   }
+  app.toast = toast;
 
   // ---------- Pistes / mains ----------
   const HANDS = [['R', 'Main droite'], ['L', 'Main gauche'], ['S', 'Les deux mains (partage au Do central)'], ['A', 'Accompagnement (joué par l’appli)'], ['N', 'Ignorer']];

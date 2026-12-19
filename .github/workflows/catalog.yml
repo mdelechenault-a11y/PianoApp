@@ -1,0 +1,43 @@
+# Met à jour chaque semaine le catalogue gratuit en ligne (copie des morceaux pour piano
+# seul de The Mutopia Project), puis le publie avec l'appli.
+name: Catalogue en ligne
+
+on:
+  schedule:
+    - cron: '17 4 * * 1' # chaque lundi, 4 h 17 (UTC)
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: catalog
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Mettre à jour le catalogue
+        run: python3 tools/build-catalog.py
+      - name: Enregistrer les changements
+        run: |
+          git add catalog
+          if git diff --cached --quiet; then
+            echo "Catalogue déjà à jour."
+            exit 0
+          fi
+          git config user.name "catalogue-pianissimo[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Catalogue en ligne : mise à jour automatique"
+          git push
+          # republie le site (un envoi fait par GitHub lui-même ne relance pas toujours la publication)
+          gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" || true
+        env:
+          GH_TOKEN: ${{ github.token }}
