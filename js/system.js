@@ -86,6 +86,7 @@
       progress: PA.progress.all(),
       markers: PA.markers.all(),
       practice: PA.stats ? PA.stats.all() : {},
+      library: PA.app.libPrefs ? PA.app.libPrefs() : {},
       songs: songs.map((s) => Object.assign({}, s, { data: s.data ? toB64(s.data) : null, kind: s.kind || 'midi' })),
     };
     const day = new Date().toISOString().slice(0, 10);
@@ -107,6 +108,7 @@
     PA.progress.replaceAll(prog);
     PA.markers.replaceAll(Object.assign({}, PA.markers.all(), data.markers || {}));
     if (data.practice && PA.stats) PA.stats.merge(data.practice);
+    if (data.library && PA.app.setLibPrefs) PA.app.setLibPrefs(Object.assign({}, PA.app.libPrefs(), data.library));
     if (data.settings) {
       // Les périphériques (MIDI, sortie audio) sont propres à chaque appareil : on ne les écrase pas.
       const keep = { midiIn: S.get('midiIn'), midiOut: S.get('midiOut'), audioSink: S.get('audioSink') };

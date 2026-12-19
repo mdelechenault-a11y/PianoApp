@@ -31,8 +31,55 @@
   app.show = show;
 
   // ---------- Bibliothèque ----------
+  // ---------- Morceaux classiques inclus (js/library.js) ----------
+  // Tes réglages (mains, niveau, dossiers…) sur ces morceaux sont gardés à part.
+  const LIBKEY = 'pianissimo.library.v1';
+  const libPrefs = () => {
+    try {
+      return JSON.parse(localStorage.getItem(LIBKEY) || '{}');
+    } catch (e) {
+      return {};
+    }
+  };
+  app.libPrefs = libPrefs;
+  app.setLibPrefs = (p) => localStorage.setItem(LIBKEY, JSON.stringify(p || {}));
+  const fromB64 = (b64) => {
+    const s = atob(b64);
+    const u = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+    return u.buffer;
+  };
+  async function loadLibrary() {
+    const prefs = libPrefs();
+    const out = [];
+    for (const m of PA.LIBRARY || []) {
+      const e = { id: m.id, title: m.title, composer: m.composer, level: m.level, builtin: true, library: true, kind: m.kind, source: m.source, license: m.license, url: m.url, tags: ['Classique'] };
+      try {
+        if (m.kind === 'musicxml') {
+          const text = await PA.readMusicXMLBuffer(m.file, fromB64(m.data));
+          e.data = new TextEncoder().encode(text).buffer;
+        } else e.data = fromB64(m.data);
+        e.parsed = parseEntry(e);
+        e.hands = PA.guessHands(e.parsed);
+      } catch (err) {
+        e.error = err.message;
+      }
+      Object.assign(e, prefs[m.id] || {});
+      out.push(e);
+    }
+    return out;
+  }
+
   async function loadSongs() {
-    const builtins = PA.builtinSongs();
+    let builtins = PA.builtinSongs();
+    try {
+      builtins = builtins.concat(await loadLibrary());
+    } catch (e) {
+      console.warn(e);
+    }
+    const order = ['Débutant', 'Débutant +', 'Intermédiaire', 'Avancé'];
+    const rank = (x) => (order.indexOf(x) < 0 ? 99 : order.indexOf(x));
+    builtins.sort((a, b) => rank(a.level) - rank(b.level));
     let stored = [];
     try {
       stored = await PA.store.list();
@@ -61,6 +108,12 @@
   }
   app.songObj = songObj;
   async function saveEntry(e) {
+    if (e.library) {
+      const p = libPrefs();
+      p[e.id] = { hands: e.hands, level: e.level, tags: e.tags, title: e.title, composer: e.composer, simplify: e.simplify };
+      app.setLibPrefs(p);
+      return;
+    }
     if (e.builtin) return;
     const toSave = Object.assign({}, e);
     delete toSave.parsed;
@@ -113,12 +166,12 @@
       const dur = e.parsed ? fmtTime(e.parsed.duration) : '';
       return `<div class="card song" data-id="${e.id}">
         <div class="song-main"><div class="song-title">${esc(e.title)}</div>
-        <div class="muted small">${esc(e.composer || '')}${e.level ? ' · ' + e.level : ''}${dur ? ' · ' + dur : ''}${e.kind === 'musicxml' ? ' · partition MusicXML' : ''}${e.error ? ' · ⚠ ' + esc(e.error) : ''}</div>
+        <div class="muted small">${esc(e.composer || '')}${e.level ? ' · ' + e.level : ''}${dur ? ' · ' + dur : ''}${e.kind === 'musicxml' ? ' · 🎼 vraie partition' : ''}${e.error ? ' · ⚠ ' + esc(e.error) : ''}${e.source ? ` · <span title="${esc(e.license || '')}">source : ${e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.source)}</a>` : esc(e.source)}</span>` : ''}</div>
         ${tagsOf(e).length ? `<div class="tags">${tagsOf(e).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}</div>
         <div class="song-score">${p ? `<span title="Meilleur score">🏆 ${p.best} %</span>` : ''}</div>
         <div class="song-actions">
           <button class="btn primary" data-act="play" ${e.error ? 'disabled' : ''}>▶ Jouer</button>
-          ${e.builtin ? '' : '<button class="btn" data-act="tracks" title="Choisir les mains">🎚 Pistes</button><button class="btn ghost" data-act="del" title="Supprimer">🗑</button>'}
+          ${e.builtin && !e.library ? '' : '<button class="btn" data-act="tracks" title="Choisir les mains, le niveau, les dossiers">🎚 Pistes</button>'}${e.builtin ? '' : '<button class="btn ghost" data-act="del" title="Supprimer">🗑</button>'}
         </div></div>`;
     };
     renderFilters();
@@ -202,7 +255,7 @@
   const DRUM_HANDS = [['D', 'Batterie (jouée par l’appli)'], ['N', 'Ignorer']];
   app.editTracks = function (id, isNew) {
     const e = app.songs.find((s) => s.id === id);
-    if (!e || e.builtin) {
+    if (!e || (e.builtin && !e.library)) {
       toast('Les morceaux inclus ont déjà leurs mains réglées.');
       return;
     }

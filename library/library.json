@@ -1,0 +1,182 @@
+[
+ {
+  "id": "lib-schumann-melodie",
+  "file": "schumann-melodie.mid",
+  "title": "Mélodie (Album pour la jeunesse, op. 68 n° 1)",
+  "composer": "R. Schumann",
+  "level": "Débutant",
+  "source": "Mutopia Project",
+  "license": "CC BY-SA 2.5 – saisie : Philippe Hézaine",
+  "url": "https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=647"
+ },
+ {
+  "id": "lib-bach-menuet-fa",
+  "file": "bach-menuet-fa.mid",
+  "title": "Menuet en Fa majeur (Petit livre d’Anna Magdalena)",
+  "composer": "J.-S. Bach",
+  "level": "Débutant",
+  "source": "Mutopia Project",
+  "license": "Domaine public",
+  "url": "https://www.mutopiaproject.org/ftp/BachJS/BWVAnh113/anna-magdalena-03/"
+ },
+ {
+  "id": "lib-bach-menuet-lam",
+  "file": "bach-menuet-lam.mid",
+  "title": "Menuet en la mineur (BWV Anh. 120)",
+  "composer": "J.-S. Bach",
+  "level": "Débutant",
+  "source": "Mutopia Project",
+  "license": "Domaine public",
+  "url": "https://www.mutopiaproject.org/ftp/BachJS/BWVAnh120/BWV-120/"
+ },
+ {
+  "id": "lib-burgmuller-innocence",
+  "file": "burgmuller-innocence.mid",
+  "title": "Innocence (op. 100 n° 5)",
+  "composer": "F. Burgmüller",
+  "level": "Débutant",
+  "source": "Mutopia Project",
+  "license": "Domaine public",
+  "url": "https://www.mutopiaproject.org/ftp/BurgmullerJFF/O100/25EF-05/"
+ },
+ {
+  "id": "lib-chopin-prelude-7",
+  "file": "chopin-prelude-7.mid",
+  "title": "Prélude op. 28 n° 7 en la majeur",
+  "composer": "F. Chopin",
+  "level": "Débutant",
+  "source": "Mutopia Project",
+  "license": "Domaine public",
+  "url": "https://www.mutopiaproject.org/ftp/ChopinFF/O28/Chop-28-7/"
+ },
+ {
+  "id": "lib-burgmuller-pastorale",
+  "file": "burgmuller-pastorale.mid",
+  "title": "La Pastorale (op. 100 n° 3)",
+  "composer": "F. Burgmüller",
+  "level": "Débutant +",
+  "source": "Mutopia Project",
+  "license": "Domaine public",
+  "url": "https://www.mutopiaproject.org/ftp/BurgmullerJFF/O100/25EF-03/"
+ },
+ {
+  "id": "lib-schumann-laboureur",
+  "file": "schumann-laboureur.mid",
+  "title": "Le gai laboureur (Album pour la jeunesse, op. 68 n° 10)",
+  "composer": "R. Schumann",
+  "level": "Débutant +",
+  "source": "Mutopia Project",
+  "license": "CC BY-SA 2.5 – saisie : Philippe Hézaine",
+  "url": "https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=659"
+ },
+ {
+  "id": "lib-satie-gymnopedie-1",
+  "file": "satie-gymnopedie-1.mid",
+  "title": "Gymnopédie n° 1",
+  "composer": "E. Satie",
+  "level": "Débutant +",
+  "source": "Mutopia Project",
+  "license": "Domaine public",
+  "url": "https://www.mutopiaproject.org/ftp/SatieE/gymnopedie_1/"
+ },
+ {
+  "id": "lib-chopin-prelude-4",
+  "file": "chopin-prelude-4.mid",
+  "title": "Prélude op. 28 n° 4 en mi mineur",
+  "composer": "F. Chopin",
+  "level": "Débutant +",
+  "source": "Mutopia Project",
+  "license": "Domaine public",
+  "url": "https://www.mutopiaproject.org/ftp/ChopinFF/O28/Chop-28-4/"
+ },
+ {
+  "id": "lib-beethoven-elise",
+  "file": "beethoven-elise.mid",
+  "title": "Lettre à Élise (WoO 59, version complète)",
+  "composer": "L. van Beethoven",
+  "level": "Intermédiaire",
+  "source": "Mutopia Project",
+  "license": "Domaine public",
+  "url": "https://www.mutopiaproject.org/ftp/BeethovenLv/WoO59/fur_Elise_WoO59/"
+ },
+ {
+  "id": "lib-beethoven-menuet-woo82",
+  "file": "beethoven-menuet-woo82.mid",
+  "title": "Menuet en mi bémol majeur (WoO 82)",
+  "composer": "L. van Beethoven",
+  "level": "Intermédiaire",
+  "source": "Mutopia Project",
+  "license": "Domaine public",
+  "url": "https://www.mutopiaproject.org/ftp/BeethovenLv/WoO82/menuett_WoO82/"
+ },
+ {
+  "id": "lib-beethoven-clair-de-lune",
+  "file": "beethoven-clair-de-lune.mid",
+  "title": "Sonate « Clair de lune » (op. 27 n° 2, 1er mouvement)",
+  "composer": "L. van Beethoven",
+  "level": "Intermédiaire",
+  "source": "Mutopia Project",
+  "license": "CC BY-SA 2.5 – saisie : Stewart Holmes",
+  "url": "https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=276"
+ },
+ {
+  "id": "lib-bach-air-siloti",
+  "file": "bach-air-siloti.mxl",
+  "title": "Air (Suite n° 3), transcription pour piano d’A. Siloti",
+  "composer": "J.-S. Bach",
+  "level": "Intermédiaire",
+  "source": "MuseScore (partition de la communauté)",
+  "license": "Transcription Siloti (domaine public) ; fichier fourni par l’utilisateur",
+  "url": ""
+ },
+ {
+  "id": "lib-chopin-nocturne-9-2",
+  "file": "chopin-nocturne-9-2.mxl",
+  "title": "Nocturne op. 9 n° 2 en mi bémol majeur",
+  "composer": "F. Chopin",
+  "level": "Avancé",
+  "source": "MuseScore (partition de la communauté)",
+  "license": "Œuvre du domaine public ; fichier fourni par l’utilisateur",
+  "url": ""
+ },
+ {
+  "id": "lib-chopin-nocturne-9-1",
+  "file": "chopin-nocturne-9-1.mxl",
+  "title": "Nocturne op. 9 n° 1 en si bémol mineur",
+  "composer": "F. Chopin",
+  "level": "Avancé",
+  "source": "MuseScore (partition de la communauté)",
+  "license": "Œuvre du domaine public ; fichier fourni par l’utilisateur",
+  "url": ""
+ },
+ {
+  "id": "lib-mozart-alla-turca",
+  "file": "mozart-alla-turca.mid",
+  "title": "Rondo alla turca (Sonate K. 331)",
+  "composer": "W. A. Mozart",
+  "level": "Avancé",
+  "source": "Mutopia Project",
+  "license": "Domaine public",
+  "url": "https://www.mutopiaproject.org/ftp/MozartWA/KV331/KV331_3_RondoAllaTurca/"
+ },
+ {
+  "id": "lib-debussy-arabesque-1",
+  "file": "debussy-arabesque-1.mid",
+  "title": "Première Arabesque",
+  "composer": "C. Debussy",
+  "level": "Avancé",
+  "source": "Mutopia Project",
+  "license": "Domaine public",
+  "url": "https://www.mutopiaproject.org/ftp/DebussyC/L66/debussy_Arabesque_1/"
+ },
+ {
+  "id": "lib-debussy-clair-de-lune",
+  "file": "debussy-clair-de-lune.mid",
+  "title": "Clair de lune (Suite bergamasque)",
+  "composer": "C. Debussy",
+  "level": "Avancé",
+  "source": "Mutopia Project",
+  "license": "Domaine public",
+  "url": "https://www.mutopiaproject.org/ftp/DebussyC/L75/debussy_Ste_Bergamesq_Clair/"
+ }
+]

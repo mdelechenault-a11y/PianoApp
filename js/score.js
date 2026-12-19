@@ -54,40 +54,47 @@
         renderSingleHorizontalStaffline: true,
         followCursor: false,
         drawingParameters: 'compacttight',
+        // Certains fichiers codent le rubato par des dizaines de changements de tempo : on les masque.
+        drawMetronomeMarks: !(song.tempos && song.tempos.length > 16),
       });
       await osmd.load(song.xml);
       if (SC.song !== song) return;
       osmd.zoom = 0.75;
       osmd.render();
       // On adapte le zoom à la hauteur disponible.
-      const svg = host.querySelector('svg');
+      let svg = host.querySelector('svg');
       const avail = wrap.clientHeight - 6;
       if (svg && avail > 40) {
         const h = svg.getBoundingClientRect().height;
         if (h > 0) {
           osmd.zoom = Math.max(0.35, Math.min(1.1, (0.75 * avail) / h));
           osmd.render();
+          svg = host.querySelector('svg');
         }
       }
       // Positions du curseur : (temps en noires) -> abscisse.
-      const steps = [];
+      // Le curseur peut suivre les reprises (retours en arrière) : on garde une abscisse par position.
+      const byQ = new Map();
       const cur = osmd.cursor;
       cur.show();
       cur.reset();
-      let guard = 0, lastQ = -1;
+      let guard = 0;
       const it = () => cur.Iterator || cur.iterator;
-      while (!it().EndReached && guard++ < 20000) {
-        const q = it().currentTimeStamp.RealValue * 4;
-        if (q < lastQ - 1e-6) break; // reprise : on s'arrête au premier passage
+      while (!it().EndReached && guard++ < 40000) {
+        const q = Math.round(it().currentTimeStamp.RealValue * 4 * 1e6) / 1e6;
         const x = parseFloat(cur.cursorElement.style.left) + cur.cursorElement.width / 2;
-        if (q > lastQ + 1e-6 && isFinite(x)) steps.push({ q, x });
-        lastQ = q;
+        if (isFinite(x) && !byQ.has(q)) byQ.set(q, x);
         cur.next();
       }
       cur.hide();
+      const steps = [...byQ].map(([q, x]) => ({ q, x })).sort((a, b) => a.q - b.q);
+      // On enlève les points qui reculent (notes d'agrément, voix décalées).
+      for (let i = steps.length - 1; i > 0; i--) if (steps[i].x <= steps[i - 1].x) steps.splice(i, 1);
       if (steps.length < 2) throw new Error('curseur indisponible');
-      const lastX = svg ? svg.getBoundingClientRect().width - 20 : steps[steps.length - 1].x + 60;
-      steps.push({ q: song.tempos ? PA.timeToQ(song.tempos, song.duration) : steps[steps.length - 1].q + 4, x: lastX });
+      const last = steps[steps.length - 1];
+      const svgW = svg ? svg.getBoundingClientRect().width || parseFloat(svg.getAttribute('width')) || 0 : 0;
+      const endQ = song.qmap ? Math.max(...song.qmap.map((g) => g.s + g.len)) : PA.timeToQ(song.tempos, song.duration);
+      if (endQ > last.q) steps.push({ q: endQ, x: Math.max(last.x + 40, svgW - 20) });
       SC.steps = steps;
       const head = document.createElement('div');
       head.className = 'score-head';
@@ -124,8 +131,22 @@
     return arr[arr.length - 1][out];
   }
   SC.xToTime = function (x) {
-    const q = interp(SC.steps, 'x', x, 'q');
+    const sq = interp(SC.steps, 'x', x, 'q');
     const segs = SC.song.tempos;
+    // Avec des reprises, une mesure est jouée plusieurs fois : on prend le passage le plus proche.
+    let q = sq;
+    const qm = SC.song.qmap;
+    if (qm) {
+      const now = PA.timeToQ(segs, PA.player.t);
+      let best = null;
+      qm.forEach((g) => {
+        if (sq >= g.s - 1e-9 && sq <= g.s + g.len + 1e-9) {
+          const uq = g.u + (sq - g.s);
+          if (best == null || Math.abs(uq - now) < Math.abs(best - now)) best = uq;
+        }
+      });
+      if (best != null) q = best;
+    }
     // Inverse de timeToQ.
     let s = segs[0];
     for (const g of segs) if (g.q <= q + 1e-9) s = g;
@@ -135,7 +156,7 @@
   // Appelé à chaque image : fait défiler la partition et place la tête de lecture.
   SC.update = function (t, waiting) {
     if (!SC.active) return;
-    const q = PA.timeToQ(SC.song.tempos, t);
+    const q = PA.playedToScoreQ(SC.song.qmap, PA.timeToQ(SC.song.tempos, t));
     const x = interp(SC.steps, 'q', q, 'x');
     const w = SC.wrap.clientWidth;
     SC.wrap.scrollLeft = Math.max(0, x - w * 0.3);

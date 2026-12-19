@@ -50,8 +50,14 @@
   }
 
   PA.readMusicXMLFile = async function (file) {
-    if (/\.mxl$/i.test(file.name)) {
-      const zip = await unzip(await file.arrayBuffer());
+    return PA.readMusicXMLBuffer(file.name, await file.arrayBuffer());
+  };
+  // Renvoie le texte XML d'un .musicxml / .xml, ou d'un .mxl (décompressé).
+  PA.readMusicXMLBuffer = async function (name, buf) {
+    const b = new Uint8Array(buf);
+    const isZip = b[0] === 0x50 && b[1] === 0x4b;
+    if (isZip || /\.mxl$/i.test(name)) {
+      const zip = await unzip(buf);
       let root = null;
       const container = await zip.read('META-INF/container.xml');
       if (container) {
@@ -63,7 +69,7 @@
       if (!text) throw new Error('aucune partition trouvée dans le .mxl');
       return text;
     }
-    return await file.text();
+    return new TextDecoder().decode(b);
   };
 
   // ---------- Analyse ----------
@@ -106,6 +112,7 @@
     const measureInfo = []; // { num, den, pickup }
     let keySig = null;
     const tracks = [];
+    const repeats = []; // par mesure (1re partie) : reprises et fins alternatives
     const parts = kids(score, 'part');
 
     parts.forEach((part, pi) => {
@@ -135,6 +142,20 @@
             }
             const key = kid(el, 'key');
             if (key && !keySig) keySig = { sf: num(key, 'fifths', 0), mi: txt(key, 'mode') === 'minor' ? 1 : 0 };
+          } else if (tag === 'barline' && pi === 0) {
+            const r = (repeats[mi] = repeats[mi] || {});
+            const rp = kid(el, 'repeat');
+            if (rp && rp.getAttribute('direction') === 'forward') r.fwd = true;
+            if (rp && rp.getAttribute('direction') === 'backward') {
+              r.bwd = true;
+              r.times = parseInt(rp.getAttribute('times'), 10) || 2;
+            }
+            const en = kid(el, 'ending');
+            if (en) {
+              const nums = (en.getAttribute('number') || '1').split(/[,\s]+/).map((x) => parseInt(x, 10)).filter((x) => x > 0);
+              if (en.getAttribute('type') === 'start') r.endStart = nums;
+              else r.endStop = true;
+            }
           } else if (tag === 'backup') {
             q -= num(el, 'duration', 0) / divisions;
           } else if (tag === 'forward') {
@@ -143,7 +164,7 @@
           } else if (tag === 'direction' || tag === 'sound') {
             const snd = tag === 'sound' ? el : kid(el, 'sound');
             const off = tag === 'direction' ? num(el, 'offset', 0) / divisions : 0;
-            if (snd && snd.getAttribute('tempo') && pi === 0) tempos.push({ q: q + off, bpm: parseFloat(snd.getAttribute('tempo')) });
+            if (snd && snd.getAttribute('tempo') && pi === 0) tempos.push({ q: q + off, bpm: parseFloat(snd.getAttribute('tempo')), mi });
             if (snd && snd.getAttribute('dynamics')) vel = Math.max(15, Math.min(127, Math.round(parseFloat(snd.getAttribute('dynamics')) * 0.9)));
             if (tag === 'direction') {
               kids(el, 'direction-type').forEach((dt) => {
@@ -155,7 +176,7 @@
                   const unit = txt(met, 'beat-unit');
                   const mult = { whole: 4, half: 2, quarter: 1, eighth: 0.5, '16th': 0.25 }[unit] || 1;
                   const dotted = kid(met, 'beat-unit-dot') ? 1.5 : 1;
-                  if (pm) tempos.push({ q: q + off, bpm: pm * mult * dotted });
+                  if (pm) tempos.push({ q: q + off, bpm: pm * mult * dotted, mi });
                 }
               });
             }
@@ -181,7 +202,7 @@
               if (!ties.includes('start')) openTies.delete(key);
               continue;
             }
-            const n = { midi, q: start, qEnd: start + dur, vel, staff };
+            const n = { midi, q: start, qEnd: start + dur, vel, staff, mi };
             const notations = kid(el, 'notations');
             const tech = kid(notations, 'technical');
             const fing = tech && txt(tech, 'fingering');
@@ -215,9 +236,49 @@
       });
     });
     if (!measuresQ.length) throw new Error('partition vide');
+    const scoreEnd = measuresQ[measuresQ.length - 1] + ((measureInfo[measureInfo.length - 1] || {}).len || 4);
+
+    // ---------- Reprises : on « déroule » la partition dans l'ordre où on la joue ----------
+    const nM = measuresQ.length;
+    const order = playOrder(nM, repeats);
+    const qmap = []; // { u: position jouée, s: position dans la partition, len, mi }
+    let u = 0;
+    order.forEach((mi) => {
+      const len = (mi + 1 < nM ? measuresQ[mi + 1] : scoreEnd) - measuresQ[mi];
+      qmap.push({ u, s: measuresQ[mi], len, mi });
+      u += len;
+    });
+    const unrolled = order.length !== nM || order.some((m, i) => m !== i);
+    let playedQ = measuresQ, playedInfo = measureInfo, lastQ = scoreEnd;
+    if (unrolled) {
+      const occ = {};
+      qmap.forEach((g) => (occ[g.mi] = occ[g.mi] || []).push(g));
+      tracks.forEach((tr) => {
+        const out = [];
+        tr.qnotes.forEach((n) => (occ[n.mi] || []).forEach((g) => out.push(Object.assign({}, n, { q: g.u + (n.q - g.s), qEnd: g.u + (n.qEnd - g.s) }))));
+        out.sort((a, b) => a.q - b.q || a.midi - b.midi);
+        tr.qnotes = out;
+      });
+      // Tempo en vigueur au début de chaque mesure jouée, puis changements internes à la mesure.
+      const tempoAt = (sq) => {
+        let b = null;
+        tempos.forEach((tp) => tp.q <= sq + 1e-9 && (!b || tp.q >= b.q) && (b = tp));
+        return b ? b.bpm : tempos.length ? tempos[0].bpm : 100;
+      };
+      const nt = [];
+      qmap.forEach((g) => {
+        nt.push({ q: g.u, bpm: tempoAt(g.s) });
+        tempos.filter((tp) => tp.mi === g.mi && tp.q > g.s + 1e-9).forEach((tp) => nt.push({ q: g.u + (tp.q - g.s), bpm: tp.bpm }));
+      });
+      tempos.length = 0;
+      tempos.push(...nt);
+      playedQ = qmap.map((g) => g.u);
+      playedInfo = qmap.map((g, i) => Object.assign({}, measureInfo[g.mi], { pickup: i === 0 && measureInfo[g.mi] && measureInfo[g.mi].pickup }));
+      lastQ = u;
+    }
 
     // Carte des tempos : noires -> secondes.
-    tempos.sort((a, b) => a.q - b.q);
+    tempos.sort((a, b) => a.q - b.q); // tri stable : l'ordre d'insertion départage les égalités
     if (!tempos.length || tempos[0].q > 0) tempos.unshift({ q: 0, bpm: tempos.length ? tempos[0].bpm : 100 });
     const segs = [];
     let t = 0;
@@ -244,12 +305,11 @@
     });
 
     const bars = [], beatsArr = [];
-    const lastQ = measuresQ[measuresQ.length - 1] + ((measureInfo[measureInfo.length - 1] || {}).len || 4);
-    measuresQ.forEach((mq, i) => {
-      const mi = measureInfo[i] || { num: 4, den: 4, len: 4 };
+    playedQ.forEach((mq, i) => {
+      const mi = playedInfo[i] || { num: 4, den: 4, len: 4 };
       bars.push({ time: qToTime(mq), num: mi.num, den: mi.den, pickup: mi.pickup || undefined });
       const step = 4 / mi.den;
-      const end = i + 1 < measuresQ.length ? measuresQ[i + 1] : lastQ;
+      const end = i + 1 < playedQ.length ? playedQ[i + 1] : lastQ;
       // Levée : les temps sont comptés depuis la fin de la mesure.
       const first = mi.pickup ? end - Math.floor((end - mq) / step + 1e-6) * step : mq;
       for (let b = first, k = 0; b < end - 1e-6; b += step, k++) beatsArr.push({ time: qToTime(b), strong: !mi.pickup && k === 0 });
@@ -263,12 +323,75 @@
       keySig,
       bpm: Math.round(segs[0].bpm),
       tempos: segs,
-      measuresQ,
+      measuresQ: playedQ,
+      qmap: unrolled ? qmap : null,
       tracks: tracks.filter((tr) => tr.notes.length),
       bars,
       beats: beatsArr,
       duration,
     };
+  };
+
+  // Ordre de lecture des mesures avec les reprises (barres de reprise, 1re / 2de fois).
+  function playOrder(n, repeats) {
+    // Mesures appartenant à une fin alternative (« 1. », « 2. »…).
+    const endingOf = [];
+    let cur = null;
+    for (let i = 0; i < n; i++) {
+      const r = repeats[i] || {};
+      if (r.endStart) cur = r.endStart;
+      endingOf[i] = cur;
+      if (r.endStop) cur = null;
+    }
+    const order = [];
+    const count = {};
+    let i = 0, start = 0, pass = 1, jumped = false, guard = 0;
+    while (i < n && guard++ < 10000) {
+      const r = repeats[i] || {};
+      if (r.fwd && !jumped) {
+        start = i;
+        pass = 1;
+      }
+      const en = endingOf[i];
+      // On sort d'une fin alternative en avançant normalement : nouvelle section.
+      if (!en && !jumped && i > 0 && endingOf[i - 1]) pass = 1;
+      jumped = false;
+      if (en && !en.includes(pass)) {
+        i++;
+        continue;
+      }
+      order.push(i);
+      if (r.bwd) {
+        const c = count[i] || 1;
+        if (c < r.times) {
+          count[i] = c + 1;
+          pass = c + 1;
+          i = start;
+          jumped = true;
+          continue;
+        }
+        count[i] = 1;
+        if (!en) {
+          pass = 1;
+          start = i + 1;
+        }
+      }
+      i++;
+    }
+    return order.length ? order : Array.from({ length: n }, (_, k) => k);
+  }
+
+  // Position jouée (avec reprises) -> position dans la partition.
+  PA.playedToScoreQ = function (qmap, q) {
+    if (!qmap) return q;
+    let lo = 0, hi = qmap.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (qmap[mid].u <= q + 1e-9) lo = mid;
+      else hi = mid - 1;
+    }
+    const g = qmap[lo];
+    return g.s + Math.min(Math.max(0, q - g.u), g.len);
   };
 
   // Temps (s) -> position en noires, pour synchroniser la partition gravée.

@@ -283,6 +283,7 @@
       duration: parsed.duration,
       bpm: parsed.bpm,
       tempos: parsed.tempos,
+      qmap: parsed.qmap || null,
       flat,
       range: [lo, hi],
       firstTime: notes.length ? notes[0].time : 0,

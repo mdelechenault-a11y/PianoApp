@@ -32,7 +32,11 @@ On peut aussi toucher ou cliquer le clavier à l'écran ; plusieurs doigts sont 
 - Import de fichiers **MIDI** (.mid) et de partitions **MusicXML** (.musicxml, .xml, .mxl compressé), par bouton ou glisser-déposer.
 - Choix des pistes : main droite, main gauche, les deux (partage au Do central), accompagnement joué par l'appli, batterie, ou ignorée.
 - **Dossiers** (étiquettes) et **niveaux** pour classer ses morceaux, avec des filtres.
-- 6 morceaux du domaine public inclus.
+- **24 morceaux inclus**, classés du plus facile au plus difficile :
+  - 6 airs et pièces simples (Au clair de la lune, Ode à la joie, Menuet en Sol…) ;
+  - 15 pièces classiques du **Mutopia Project** : Schumann, Bach, Burgmüller, Chopin (Préludes n° 4 et 7), Satie (Gymnopédie n° 1), Beethoven (Lettre à Élise, Sonate « Clair de lune »), Mozart (Rondo alla turca), Debussy (Première Arabesque, Clair de lune) ;
+  - 3 partitions MusicXML (vraie partition affichée) : les Nocturnes op. 9 n° 1 et 2 de Chopin, et l'*Air* de Bach transcrit par Siloti.
+- Les **reprises** des partitions MusicXML (barres de reprise, 1re et 2de fois) sont jouées dans l'ordre.
 
 ### 🎼 Jouer
 - Notes qui tombent sur un clavier, une couleur par main, nom des notes.
@@ -117,3 +121,12 @@ Pur HTML, CSS et JavaScript, sans compilation. Seule dépendance : [OpenSheetMus
 | `sw.js`, `manifest.webmanifest` | Application installable et hors connexion |
 
 Quand tu modifies un fichier, change `VERSION` dans `sw.js` pour que les appareils récupèrent la nouvelle version.
+
+## Morceaux inclus : sources et licences
+
+Les fichiers sont dans `library/`, avec leurs métadonnées dans `library/library.json` (titre, niveau, source, licence, adresse d'origine). Après un ajout, lance `python3 tools/build-library.py` pour regénérer `js/library.js`.
+
+- **Mutopia Project** (https://www.mutopiaproject.org) : fichiers MIDI du domaine public, sauf trois sous licence **Creative Commons BY-SA 2.5** :
+  - Schumann, *Mélodie* et *Le gai laboureur* : saisie de Philippe Hézaine ;
+  - Beethoven, Sonate « Clair de lune » : saisie de Stewart Holmes.
+- **MuseScore** (partitions de la communauté) : les deux Nocturnes de Chopin et l'*Air* de Bach-Siloti. Les œuvres sont du domaine public ; les fichiers ne précisent pas de licence.
