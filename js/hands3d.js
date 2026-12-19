@@ -15,7 +15,7 @@
   let T, renderer, scene, camera, sun, hemi, rim, catcher, loading = null;
   // réglages du rendu et de la pose (modifiables pour les essais)
   const cfg = (H3.cfg = {
-    solver: 'anat', hK: 58, reach: [34, 54, 59, 56, 46], lift: 12, liftFree: 22, pitch: 0.1, roll: 0.12,
+    solver: 'anat', hK: 58, reach: [34, 54, 59, 56, 46], lift: 12, liftFree: 22, pitch: 0.1, roll: 0.12, discK: 8, smoothK: 0.15, homeK: 0.02, thSb: 0.4, thSo: 0.6, thSt: 0.8, thHyper: 120,
     gMin: 0.88, gMax: 0.88, thumbIdle: 'follow', thumbIdleW: 0.3, badgeK: 0.75, badgeAt: 1, sat: 0.82, illusAlpha: 0.94, exposure: 0.95, env: 0.15, sun: 1.9, hemi: 0.13, rim: 1.8, rimDir: [-700, 350, 400], sunDir: [-450, 1000, 120],
   });
   const models = {};
@@ -42,7 +42,7 @@
     if (loading) return loading;
     loading = (async () => {
       T = await import(new URL('vendor/three/three-hands.min.js', document.baseURI).href);
-      tmp.v = [0, 1, 2, 3, 4, 5].map(() => new T.Vector3());
+      tmp.v = [0, 1, 2, 3, 4, 5, 6, 7].map(() => new T.Vector3());
       tmp.q = [0, 1, 2].map(() => new T.Quaternion());
       scene = new T.Scene();
       camera = new T.OrthographicCamera(0, 1, 0, -1, 100, 6000);
@@ -643,18 +643,33 @@ vec3 vgrad(vec3 p) { float e = 0.35, c = vn(p); return vec3(vn(p + vec3(e,0,0)) 
     }
     return p;
   }
+  // bout du doigt pour une solution, sans toucher aux os (pour la recherche de la pose de la main)
+  function fingerTip(M, i, sol, out) {
+    const an = M.anat[i], w = tmp.w2 || (tmp.w2 = [0, 0]);
+    fkPlanar(an, fPhis(sol.p1, sol.p2), w);
+    return out.copy(an.fd).multiplyScalar(w[0]).addScaledVector(M.b, -w[1]).applyQuaternion(qAxis(M.b, sol.alpha, tmp.q[1])).add(an.P0);
+  }
+  // inconfort d'un doigt : loin de l'arrondi naturel, ou écarté près de sa limite
+  function fingerDisc(M, i, sol) {
+    const lim = limA(M, i), a = sol.alpha / (sol.alpha >= 0 ? lim[1] : -lim[0]);
+    return ((sol.p1 - 0.35) / 0.8) ** 2 + ((sol.p2 - 0.75) / 0.9) ** 2 + 2 * a * a;
+  }
   // Pouce : recherche de l'orientation de sa base (CMC) dans le cône permis, la flexion des
   // deux charnières donnant la distance. Coût : écart à la cible, éloignement de la pose
   // naturelle et saut par rapport à l'image précédente (pour un mouvement continu).
-  function solveThumb(M, tg, on) {
+  function solveThumb(M, tg, on, fast) {
     const an = M.anat[0], prev = M.th0, N = cfg.thN || LIM.thN;
     // pouce libre : il suit de loin sa touche, en restant proche de sa pose de repos
     if (!on && cfg.thumbIdle === 'rest') {
       const k = 0.25;
-      return { bt: prev.b + (N.b - prev.b) * k, op: prev.o + (N.o - prev.o) * k, th: (prev.th ?? N.th) + (N.th - (prev.th ?? N.th)) * k };
+      return { bt: prev.b + (N.b - prev.b) * k, op: prev.o + (N.o - prev.o) * k, th: (prev.th ?? N.th) + (N.th - (prev.th ?? N.th)) * k, err: 0, disc: 0 };
     }
-    const P1 = new T.Vector3(), a1 = new T.Vector3(), nT = new T.Vector3(), q0 = new T.Quaternion(), qo = new T.Quaternion(), tip = new T.Vector3();
+    const P1 = tmp.tP1 || (tmp.tP1 = new T.Vector3()), a1 = tmp.ta1 || (tmp.ta1 = new T.Vector3()), nT = tmp.tnT || (tmp.tnT = new T.Vector3());
+    const q0 = tmp.tq0 || (tmp.tq0 = new T.Quaternion()), qo = tmp.tqo || (tmp.tqo = new T.Quaternion()), tip = tmp.ttip || (tmp.ttip = new T.Vector3());
     const wErr = on ? 1 : cfg.thumbIdleW;
+    // inconfort : base écartée à plat (β) plus coûteuse que le pouce qui plonge vers les touches
+    // (opposition) ; pouce tendu ou en hyperextension pénalisé
+    const disc = (bt, op, th) => ((bt - N.b) / cfg.thSb) ** 2 + ((op - N.o) / cfg.thSo) ** 2 + ((th - N.th) / cfg.thSt) ** 2 + cfg.thHyper * Math.max(0, 0.1 - th) ** 2;
     const evalAt = (bt, op) => {
       q0.setFromAxisAngle(M.b, M.side * bt).multiply(qo.setFromAxisAngle(M.f, -M.side * op));
       P1.copy(an.v[0]).applyQuaternion(q0).add(an.P0);
@@ -672,23 +687,33 @@ vec3 vgrad(vec3 p) { float e = 0.35, c = vn(p); return vec3(vn(p + vec3(e,0,0)) 
       nT.copy(an.nT).applyQuaternion(q0);
       tip.copy(P1).addScaledVector(a1, best.x).addScaledVector(nT, -best.y);
       const err = tip.distanceTo(tg) * 1000; // mm
-      const c = wErr * err * err + 4 * (bt - N.b) ** 2 + 12 * (op - N.o) ** 2 + 40 * ((bt - prev.b) ** 2 + (op - prev.o) ** 2);
-      return { c, th: best.th, bt, op };
+      const dc = disc(bt, op, best.th);
+      const c = wErr * err * err + dc + 40 * ((bt - prev.b) ** 2 + (op - prev.o) ** 2);
+      return { c, th: best.th, bt, op, err, disc: dc };
     };
     let best = null;
     const [b0, b1] = LIM.cmcB, [o0, o1] = LIM.cmcO;
-    for (let i = 0; i <= 8; i++)
-      for (let j = 0; j <= 8; j++) {
-        const r = evalAt(b0 + ((b1 - b0) * i) / 8, o0 + ((o1 - o0) * j) / 8);
-        if (!best || r.c < best.c) best = r;
-      }
-    for (let pass = 0, st = (b1 - b0) / 16; pass < 2; pass++, st /= 3)
-      for (let i = -2; i <= 2; i++)
-        for (let j = -2; j <= 2; j++) {
-          const r = evalAt(clamp(best.bt + i * st, b0, b1), clamp(best.op + j * st, o0, o1));
+    let st = (b1 - b0) / 16;
+    if (fast) {
+      // recherche locale autour de la pose précédente (pendant la recherche de la main)
+      best = evalAt(clamp(prev.b, b0, b1), clamp(prev.o, o0, o1));
+      st = 0.16;
+    } else
+      for (let i = 0; i <= 8; i++)
+        for (let j = 0; j <= 8; j++) {
+          const r = evalAt(b0 + ((b1 - b0) * i) / 8, o0 + ((o1 - o0) * j) / 8);
+          if (!best || r.c < best.c) best = r;
+        }
+    const R = fast ? 1 : 2;
+    for (let pass = 0; pass < (fast ? 3 : 2); pass++, st /= fast ? 2 : 3) {
+      const c0 = best;
+      for (let i = -R; i <= R; i++)
+        for (let j = -R; j <= R; j++) {
+          if (!i && !j) continue;
+          const r = evalAt(clamp(c0.bt + i * st, b0, b1), clamp(c0.op + j * st, o0, o1));
           if (r.c < best.c) best = r;
         }
-    // affinage de la flexion autour de la valeur trouvée
+    }
     return best;
   }
   function applyThumb(M, sol) {
@@ -752,6 +777,8 @@ vec3 vgrad(vec3 p) { float e = 0.35, c = vn(p); return vec3(vn(p + vec3(e,0,0)) 
           if (pm < -0.3 || pm > 1.2) bad('pouce-mcp', pm);
           if (pi < -0.45 || pi > 1.5) bad('pouce-ip', pi);
           if (Math.max(e1, e2) > 0.25) bad('pouce-charniere', Math.max(e1, e2));
+          // inconfort (pas impossible) : pouce qui joue tout droit ou en hyperextension
+          if (M.on[0] && pi < 0.05) bad('pouce-tendu', pi);
         }
         // doigt qui joue (touche enfoncée) mais n'atteint pas sa touche (mm)
         if (M.on[i] && M.press[i] > 0.5 && M.tgtW && M.tgtW[i]) {
@@ -1239,7 +1266,6 @@ vec3 vgrad(vec3 p) { float e = 0.35, c = vn(p); return vec3(vn(p + vec3(e,0,0)) 
     const zOf = (Y, y) => (Y + y * ce) / g; // profondeur d'un point vu en Y à la hauteur y
     // orientation : doigts vers le fond du clavier, tournés de th ; dos de la main vers le haut
     const fw = new T.Vector3(Math.sin(hs.th), 0, (-Math.cos(hs.th) * (o.fy || 1)) / g).normalize();
-    if (cfg.solver !== 'old' && M.yaw) fw.applyAxisAngle(tmp.Y || (tmp.Y = new T.Vector3(0, 1, 0)), M.yaw);
     M.fw = fw;
     const fwP = fw.clone().multiplyScalar(Math.cos(cfg.pitch)).add(new T.Vector3(0, Math.sin(cfg.pitch), 0)).normalize();
     const up = new T.Vector3(0, 1, 0);
@@ -1286,83 +1312,93 @@ vec3 vgrad(vec3 p) { float e = 0.35, c = vn(p); return vec3(vn(p + vec3(e,0,0)) 
       M.root.updateMatrixWorld(true);
       return;
     }
-    // La main se recale d'elle-même pour que les doigts qui jouent atteignent leurs touches
-    // sans sortir de leurs limites (départ : le recalage de l'image précédente).
-    const base = M.root.position.clone();
-    const on = use.length > 0;
-    if (!on) {
-      M.corr.multiplyScalar(0.9);
-      M.yaw = (M.yaw || 0) * 0.9;
-    }
-    const inv = new T.Matrix4();
-    const res = new T.Vector3(), tl = new T.Vector3();
-    for (let it = 0; it < (on ? 3 : 1); it++) {
-      M.root.position.copy(base).add(M.corr);
-      M.root.updateMatrixWorld(true);
-      inv.copy(M.root.matrixWorld).invert();
-      const loc = targets.map((t) => t.clone().applyMatrix4(inv));
-      const sols = [];
+    // La main cherche sa place : décalage (3 axes), rotation autour de la verticale et inclinaison
+    // sont choisis pour que les doigts qui jouent atteignent leurs touches dans une pose
+    // confortable (doigts arrondis, pouce ni à plat ni en hyperextension), sans à-coups d'une
+    // image à l'autre. Départ : la pose de l'image précédente ; recherche par motifs.
+    const on = use.length > 0, R0 = cfg.roll || 0;
+    const P = M.p || (M.p = [0, 0, 0, 0, R0]);
+    const mmK = scale / px; // mètres du modèle -> mm
+    const qq = new T.Quaternion(), qi = new T.Quaternion(), pos = new T.Vector3();
+    const loc = targets.map(() => new T.Vector3()), tip = new T.Vector3();
+    const Y = tmp.Y || (tmp.Y = new T.Vector3(0, 1, 0)), rs = M.hd === 'R' ? 1 : -1;
+    const fwy = new T.Vector3(), bwy = new T.Vector3(), tWy = new T.Vector3(), mb = new T.Matrix4(), bT = new T.Matrix4().copy(M.basis).transpose();
+    const orient = (yaw, roll) => {
+      fwy.copy(fw).applyAxisAngle(Y, yaw);
+      fwy.multiplyScalar(Math.cos(cfg.pitch)).add(tmp.v[7].set(0, Math.sin(cfg.pitch), 0)).normalize();
+      bwy.copy(Y).addScaledVector(fwy, -Y.dot(fwy)).normalize().applyAxisAngle(fwy, rs * roll).normalize();
+      tWy.crossVectors(bwy, fwy).normalize();
+      qq.setFromRotationMatrix(mb.makeBasis(tWy, bwy, fwy).multiply(bT));
+      return qq;
+    };
+    const place = (p) => {
+      orient(p[3], p[4]);
+      pos.set(K.x + p[0] * px, K.y + p[1] * px, K.z + p[2] * px).sub(tmp.v[6].copy(M.mcpC).applyQuaternion(qq).multiplyScalar(scale));
+      qi.copy(qq).invert();
+      for (let i = 0; i < 5; i++) loc[i].copy(targets[i]).sub(pos).applyQuaternion(qi).multiplyScalar(1 / scale);
+    };
+    const wt = (i) => 0.25 + 0.75 * hs.tips[i + 1].press;
+    const SC = [1, 1, 1, 60, 60]; // une rotation de 0,1 rad compte comme 6 mm
+    const evalP = (p) => {
+      place(p);
+      let c = 0;
       for (let i = 1; i < 5; i++) {
-        sols[i] = solveFinger(M, i, loc[i]);
-        // doigt libre : écart adouci, plus proche de la main au repos
-        if (!M.on[i]) sols[i].alpha *= 0.7;
+        if (!M.on[i]) continue;
+        const sol = solveFinger(M, i, loc[i]);
+        const e = fingerTip(M, i, sol, tip).distanceTo(loc[i]) * mmK;
+        c += wt(i) * e * e + cfg.discK * fingerDisc(M, i, sol);
       }
-      spreadIdle(M, sols, loc);
-      const th = solveThumb(M, loc[0], M.on[0]);
-      res.set(0, 0, 0);
-      // les notes qui sonnent comptent plus que celles qui arrivent (écart trop grand : la main
-      // reste sur ce qui joue et le doigt suivant attend)
-      const wt = (i) => 0.25 + 0.75 * hs.tips[i + 1].press;
-      let n = 0;
-      const tip0 = applyThumb(M, th);
       if (M.on[0]) {
-        res.addScaledVector(tl.copy(loc[0]).sub(tip0), wt(0));
-        n += wt(0);
+        const th = solveThumb(M, loc[0], true, true);
+        c += wt(0) * th.err * th.err + cfg.discK * th.disc;
       }
-      for (let i = 1; i < 5; i++) {
-        const tip = applyFinger(M, i, sols[i]);
-        if (M.on[i]) {
-          res.addScaledVector(tl.copy(loc[i]).sub(tip), wt(i));
-          n += wt(i);
-        }
+      for (let k = 0; k < 5; k++) {
+        const r = k === 4 ? R0 : 0;
+        c += cfg.smoothK * ((p[k] - P[k]) * SC[k]) ** 2 + cfg.homeK * ((p[k] - r) * SC[k]) ** 2;
       }
-      if (!n) break;
-      // rotation de la main (autour de la verticale) qui rapprocherait les bouts de leurs cibles :
-      // appliquée à l'image suivante, ce qui la lisse
-      if (it === 0 && n >= 2) {
-        let cx = 0, cz = 0, sx = 0, sd = 0, sw = 0;
-        const W = [];
-        for (let i = 0; i < 5; i++) {
-          if (!M.on[i]) continue;
-          const tw = M.chains[i].bones[3].getWorldPosition(new T.Vector3());
-          const w = 0.25 + 0.75 * hs.tips[i + 1].press;
-          W.push([tw, targets[i], w]);
-          cx += targets[i].x * w;
-          cz += targets[i].z * w;
-          sw += w;
-        }
-        cx /= sw;
-        cz /= sw;
-        W.forEach(([a, b, w]) => {
-          const ax = a.x - cx, az = a.z - cz, bx = b.x - cx, bz = b.z - cz;
-          sx += (az * bx - ax * bz) * w; // rotation autour de +y (sens trigo vu de dessus)
-          sd += (ax * bx + az * bz) * w;
-        });
-        const dpsi = Math.atan2(sx, sd);
-        M.yaw = clamp((M.yaw || 0) + 0.5 * dpsi, -0.4, 0.4);
+      return c;
+    };
+    if (!on) {
+      // aucune note : la main revient doucement à sa place
+      for (let k = 0; k < 5; k++) P[k] += ((k === 4 ? R0 : 0) - P[k]) * 0.1;
+    } else {
+      const lo = [-35, -16, -35, -0.45, -0.1], hi = [35, 14, 35, 0.45, 0.4];
+      let cur = P.map((v, k) => clamp(v, lo[k], hi[k])), c = evalP(cur);
+      const st = [6, 4, 6, 0.08, 0.06], cand = cur.slice();
+      for (let round = 0, n = 0; round < 7 && n < 70; round++) {
+        let better = false;
+        for (let k = 0; k < 5; k++)
+          for (const sg of [1, -1]) {
+            cand.splice(0, 5, ...cur);
+            cand[k] = clamp(cur[k] + sg * st[k], lo[k], hi[k]);
+            if (cand[k] === cur[k]) continue;
+            const cc = evalP(cand);
+            n++;
+            if (cc < c) {
+              c = cc;
+              cur = cand.slice();
+              better = true;
+              break;
+            }
+          }
+        if (!better) for (let k = 0; k < 5; k++) st[k] *= 0.5;
       }
-      // écart moyen ramené dans le monde (le modèle est à l'échelle `scale`)
-      res.multiplyScalar(1 / n).applyQuaternion(q).multiplyScalar(scale);
-      if (res.length() < 0.6 * px) break;
-      M.corr.addScaledVector(res, 0.85);
-      // la main ne part pas trop loin de sa place, ni dans les touches
-      M.corr.y = clamp(M.corr.y, -14 * px, 10 * px);
-      const hz = Math.hypot(M.corr.x, M.corr.z), mx = 30 * px;
-      if (hz > mx) {
-        M.corr.x *= mx / hz;
-        M.corr.z *= mx / hz;
-      }
+      for (let k = 0; k < 5; k++) P[k] = cur[k];
     }
+    // pose retenue : on l'applique au modèle
+    place(P);
+    M.root.quaternion.copy(qq);
+    M.root.position.copy(pos);
+    M.root.updateMatrixWorld(true);
+    const sols = [];
+    for (let i = 1; i < 5; i++) {
+      sols[i] = solveFinger(M, i, loc[i]);
+      // doigt libre : écart adouci, plus proche de la main au repos
+      if (!M.on[i]) sols[i].alpha *= 0.7;
+    }
+    spreadIdle(M, sols, loc);
+    applyThumb(M, solveThumb(M, loc[0], M.on[0]));
+    for (let i = 1; i < 5; i++) applyFinger(M, i, sols[i]);
     M.root.updateMatrixWorld(true);
   }
 

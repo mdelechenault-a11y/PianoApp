@@ -197,7 +197,7 @@ Comment elles sont posées :
   - deux autres articulations : simples charnières, la dernière liée à celle du milieu ;
   - pouce : pivote à sa base dans un cône limité, puis plie à deux charnières ;
   - aucune torsion ; les doigts libres ne se croisent pas ;
-  - si un doigt n'atteint pas sa touche, c'est la main entière qui se recale ;
+  - la main cherche elle-même sa place (décalage, rotation, inclinaison) : les doigts qui jouent atteignent leurs touches dans une pose confortable (doigts arrondis, pouce légèrement plié, jamais tendu à plat), sans à-coups d'une image à l'autre ;
 - le modèle d'origine est assez grossier : il est lissé au chargement (subdivision de Loop), avec des ongles, un avant-bras, des plis de peau et une manche de la couleur de la main ;
 - la caméra regarde le clavier presque de dessus, comme le pianiste qui regarde ses mains, tout en restant alignée sur le clavier dessiné.
 
