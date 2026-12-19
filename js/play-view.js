@@ -283,6 +283,7 @@
     // doigtés : ceux de la partition, complétés par un calcul automatique
     PA.fingering.assign(song);
     song.handEvents = handEvents(song);
+    song.handHome = PA.hands.homes(song);
     V.hands = {};
     player.load(song);
     PA.score.load(song);
@@ -386,7 +387,8 @@
     const s0 = player.song;
     const handsOn = !!(S.get('showHands') && s0 && !s0.jam && s0.handEvents);
     const kbH = Math.max(80, Math.min(170, L.ww * 5.2, h * (handsOn ? 0.26 : 0.32)));
-    const handH = handsOn ? Math.round(Math.max(50, Math.min(kbH * 0.62, h * 0.16))) : 0;
+    // place sous le clavier pour la paume (les mains ont la taille réelle des touches)
+    const handH = handsOn ? Math.round(Math.max(56, Math.min(L.ww * 3.9 * Math.min(1, Math.max(0.45, kbH / (5 * L.ww))), h * 0.2))) : 0;
     const hitY = h - kbH - handH;
     V.kbTop = hitY + 3;
     V.kbH = kbH - 3;
@@ -562,7 +564,19 @@
     const marks = new Map();
     if (targets && S.get('showFingers') && !handsOn) ['R', 'L'].forEach((hd) => targets[hd] && targets[hd].notes.forEach((n) => n.finger && marks.set(n.midi, n.finger)));
     R.drawKeyboard(ctx, L, hitY + 3, kbH - 3, colors, { flat: s && s.flat, marks });
-    if (handsOn) drawHands(ctx, L, hitY + 3, kbH - 3, handH, targets, w);
+    if (handsOn) {
+      // devant du piano, sous les touches
+      const fr = ctx.createLinearGradient(0, h - handH, 0, h);
+      fr.addColorStop(0, '#1a1c24');
+      fr.addColorStop(0.08, '#0c0d12');
+      fr.addColorStop(1, '#050608');
+      ctx.fillStyle = fr;
+      ctx.fillRect(0, h - handH, w, handH);
+      const x0 = PA.keyX(L.whites[0]);
+      const homes = {};
+      Object.entries(s.handHome || {}).forEach(([hd, k]) => (homes[hd] = L.x0 + (k - x0 + 0.5) * L.ww));
+      PA.hands.draw(ctx, { L, kbTop: hitY + 3, kbH: kbH - 3, w, h, targets, state: V.hands, homes, colors: { R: handColor('R'), L: handColor('L') }, skin: S.get('handSkin'), numbers: S.get('showFingers') });
+    }
   }
 
   // ---------- Mains ----------
@@ -580,123 +594,47 @@
     });
     return out;
   }
-  // Pour chaque main : les notes à jouer maintenant, ou les prochaines à préparer.
+  // Pour chaque main : les notes qui sonnent (doigts enfoncés) et les prochaines à préparer
+  // (doigts libres qui vont déjà au-dessus de leur touche, ex. le pouce qui passe dessous).
   function handTargets(s, now) {
     const out = {};
     ['R', 'L'].forEach((hd) => {
       const ev = s.handEvents[hd];
       if (!ev || !ev.length) return;
-      let i = PA.lowerBound(ev, now - 0.03, (e) => e.time);
-      const next = ev[i], prev = ev[i - 1];
-      // une note qui sonne encore reste affichée tant que la suivante est loin
-      if (prev && prev.end > now && (!next || next.time - now > 0.35)) out[hd] = { ...prev, playing: true };
-      else if (next && next.time - now < 6) out[hd] = { ...next, playing: next.time <= now + 0.03 };
-      else if (prev) out[hd] = { ...prev, playing: false, rest: true };
+      const i = PA.lowerBound(ev, now + 0.03, (e) => e.time + 1e-9);
+      const byFinger = new Map();
+      // notes qui sonnent : la plus récente d'abord, sans garder une vieille note tenue trop loin
+      let last = null;
+      for (let j = i - 1; j >= 0 && j >= i - 6; j--) {
+        const e = ev[j];
+        if (last && e.time < last.time - 1.5) break;
+        if (e.end <= now) continue;
+        if (!last) last = e;
+        const cx = last.notes.reduce((a, n) => a + PA.keyX(n.midi), 0) / last.notes.length;
+        e.notes.forEach((n) => {
+          if (!n.finger || byFinger.has(n.finger) || Math.abs(PA.keyX(n.midi) - cx) > 5.5) return;
+          byFinger.set(n.finger, { n, press: true });
+        });
+      }
+      const next = ev[i];
+      const lead = next ? next.time - now : Infinity;
+      if (next && lead < (byFinger.size ? 1.6 : 6)) {
+        next.notes.forEach((n) => {
+          if (!n.finger) return;
+          const cur = byFinger.get(n.finger);
+          // un doigt déjà occupé ne part qu'au dernier moment
+          if (!cur || (cur.n.midi !== n.midi && lead < 0.14)) byFinger.set(n.finger, { n, press: false });
+        });
+      }
+      if (byFinger.size) {
+        const items = [...byFinger.values()];
+        out[hd] = { notes: items.map((x) => x.n), pressed: new Set(items.filter((x) => x.press).map((x) => x.n)), playing: items.some((x) => x.press), time: last ? last.time : next.time };
+      } else {
+        const prev = ev[i - 1];
+        if (prev) out[hd] = { notes: prev.notes, pressed: new Set(), playing: false, rest: true, time: prev.time };
+      }
     });
     return out;
-  }
-  // Position des cinq doigts : doigts posés sur leurs touches, les autres à côté, au naturel.
-  function fingerTips(L, ev, hd) {
-    const x0 = PA.keyX(L.whites[0]);
-    const kxToPx = (k) => L.x0 + (k - x0 + 0.5) * L.ww;
-    const tips = [null, null, null, null, null, null];
-    ev.notes.forEach((n) => {
-      if (!n.finger || !L.rects[n.midi]) return;
-      const r = L.rects[n.midi];
-      tips[n.finger] = { x: r.x + r.w / 2, black: r.black, on: true, n };
-    });
-    const known = [1, 2, 3, 4, 5].filter((f) => tips[f]);
-    if (!known.length) return null;
-    const dir = hd === 'R' ? 1 : -1;
-    for (let f = 1; f <= 5; f++) {
-      if (tips[f]) continue;
-      const lo = known.filter((k) => k < f).pop(), hi = known.find((k) => k > f);
-      let x;
-      if (lo && hi) x = tips[lo].x + ((tips[hi].x - tips[lo].x) * (f - lo)) / (hi - lo);
-      else if (lo) x = tips[lo].x + dir * (f - lo) * L.ww * 0.98;
-      else x = tips[hi].x - dir * (hi - f) * L.ww * 0.98;
-      // un doigt libre se pose au milieu d'une touche blanche
-      const k = Math.round((x - L.x0) / L.ww - 0.5) + x0;
-      tips[f] = { x: lo && hi ? x : kxToPx(k), black: false, on: false };
-    }
-    return tips;
-  }
-  function drawHands(ctx, L, kbTop, kbH, handH, targets, w) {
-    const nowMs = performance.now();
-    const dt = V.handsT ? Math.min(0.1, (nowMs - V.handsT) / 1000) : 0;
-    V.handsT = nowMs;
-    const k = 1 - Math.exp(-dt / 0.07);
-    const base = kbTop + kbH; // bas du clavier
-    ['L', 'R'].forEach((hd) => {
-      const ev = targets && targets[hd];
-      const tips = ev && fingerTips(L, ev, hd);
-      const st = (V.hands[hd] = V.hands[hd] || {});
-      if (tips) {
-        if (!st.tips) st.tips = tips.map((t) => t && { ...t });
-        for (let f = 1; f <= 5; f++) {
-          const t = tips[f], c = st.tips[f];
-          c.x += (t.x - c.x) * (dt ? k : 1);
-          c.on = t.on && !ev.rest;
-          c.black = t.black;
-        }
-        st.playing = ev.playing;
-        st.rest = ev.rest;
-      }
-      if (!st.tips) return;
-      const col = handColor(hd);
-      const T5 = st.tips;
-      const fw = Math.max(6, Math.min(L.ww * 0.62, 22));
-      // articulations : sous les doigts longs, resserrées vers le centre de la main
-      const mid = (T5[2].x + T5[3].x + T5[4].x + T5[5].x) / 4;
-      const knX = [0, 0, 2, 3, 4, 5].map((f) => (f < 2 ? 0 : T5[f].x * 0.62 + (mid + (hd === 'R' ? 1 : -1) * (f - 3.5) * fw * 1.15) * 0.38));
-      const kl = Math.min(knX[2], knX[5]) - fw * 0.7, kr = Math.max(knX[2], knX[5]) + fw * 0.7;
-      const palmW = kr - kl, cx = (kl + kr) / 2;
-      const palmTop = base + handH * 0.28;
-      ctx.save();
-      ctx.globalAlpha = st.rest ? 0.45 : 1;
-      // paume
-      ctx.fillStyle = R.alpha(col, 0.26);
-      ctx.strokeStyle = R.alpha(col, 0.75);
-      ctx.lineWidth = 1.5;
-      R.roundRect(ctx, cx - palmW / 2, palmTop, palmW, handH * 1.2, Math.min(palmW / 2.6, handH * 0.8));
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = R.alpha(col, 0.9);
-      ctx.font = `bold ${Math.max(10, Math.min(13, handH * 0.22))}px system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.fillText(hd === 'R' ? 'Main droite' : 'Main gauche', cx, Math.min(base + handH - 6, palmTop + handH * 0.55));
-      // doigts : du haut de la paume jusqu'à la touche
-      for (let f = 1; f <= 5; f++) {
-        const t = T5[f];
-        const thumb = f === 1;
-        const kx = thumb ? cx + (hd === 'R' ? -1 : 1) * (palmW * 0.5 - fw * 0.2) : knX[f];
-        const ky = thumb ? palmTop + handH * 0.32 : palmTop + 2;
-        const tipY = t.on ? (t.black ? kbTop + kbH * 0.42 : kbTop + kbH * 0.74) : kbTop + kbH * (thumb ? 0.9 : 0.82);
-        const tx = t.x;
-        ctx.lineCap = 'round';
-        ctx.strokeStyle = t.on ? R.alpha(col, 0.85) : R.alpha(col, 0.38);
-        ctx.lineWidth = thumb ? fw * 1.12 : f === 5 ? fw * 0.86 : fw;
-        ctx.beginPath();
-        ctx.moveTo(kx, ky);
-        ctx.quadraticCurveTo((kx + tx) / 2, ky - (ky - tipY) * 0.35, tx, tipY);
-        ctx.stroke();
-        // bout du doigt et numéro
-        const rad = Math.max(6, Math.min(10, fw * 0.62));
-        ctx.beginPath();
-        ctx.arc(tx, tipY, rad, 0, Math.PI * 2);
-        ctx.fillStyle = t.on ? (st.playing ? '#ffffff' : R.shade(col, 0.45)) : 'rgba(10,12,18,0.78)';
-        ctx.fill();
-        ctx.lineWidth = 1.5;
-        ctx.strokeStyle = t.on ? col : R.alpha(col, 0.6);
-        ctx.stroke();
-        ctx.fillStyle = t.on ? '#0d1018' : R.alpha('#ffffff', 0.75);
-        ctx.font = `bold ${rad * 1.25}px system-ui, sans-serif`;
-        ctx.textBaseline = 'middle';
-        ctx.fillText(String(f), tx, tipY + 0.5);
-        ctx.textBaseline = 'alphabetic';
-      }
-      ctx.restore();
-    });
   }
 
   function drawStaff() {

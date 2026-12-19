@@ -42,7 +42,8 @@ On peut aussi toucher ou cliquer le clavier à l'écran ; plusieurs doigts sont 
 - **Doigtés et mains** :
   - les doigtés écrits sur une partition MusicXML sont gardés ; les autres sont calculés par l'appli. Les fichiers MIDI n'en contiennent jamais ;
   - les numéros de doigts (1 = pouce … 5 = auriculaire) s'affichent sur les notes qui tombent et sur la partition : en or quand ils viennent de la partition, en blanc quand ils sont calculés ;
-  - le bouton « ✋ Mains » dessine les deux mains sous le clavier, chaque doigt posé sur la touche qu'il doit jouer ensuite ;
+  - le bouton « ✋ Mains » dessine les deux mains vues de dessus, à la taille des touches : les doigts qui jouent sont enfoncés sur leur touche (halo de couleur), ceux qui vont jouer se placent déjà au-dessus de la leur, les autres restent au naturel ;
+  - les mains suivent le morceau : la paume tourne vers l'épaule quand la main s'éloigne, le pouce passe sous la main dans les gammes, et quand les mains se croisent, celle qui croise passe par-dessus l'autre. La teinte de peau se règle dans les Réglages ;
   - le calcul (`js/fingering.js`) cherche le doigté le plus confortable sur tout le passage, inspiré du modèle de Parncutt : écarts entre doigts, passage du pouce, touches noires, déplacements de la main.
 - **Favoris** :
   - une étoile ☆ sur chaque morceau, dans les cartes, la liste ou l'écran de jeu (touche « f » sur une carte sélectionnée) ;
@@ -137,6 +138,7 @@ Pur HTML, CSS et JavaScript, sans compilation. Seule dépendance : [OpenSheetMus
 | `js/learn-view.js` | Moteur des exercices (notes, accords, choix, rythme, chrono) |
 | `js/app.js` | Navigation, import, réglages |
 | `js/fingering.js` | Doigtés automatiques |
+| `js/hands.js` | Mains dessinées sur le clavier (pose, croisements, rendu) |
 | `js/library-view.js` | Bibliothèque : cartes / grille / liste, recherche, filtres, tri, catalogue en ligne |
 | `tools/build-catalog.py` | Construit le catalogue en ligne (`catalog/`) |
 | `tools/build-piano.py` | Prépare les échantillons du piano (`audio/piano/`) |

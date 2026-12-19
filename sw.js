@@ -1,12 +1,12 @@
 // Service worker : l'appli fonctionne hors connexion une fois ouverte.
 // Changer VERSION à chaque mise à jour pour renouveler le cache.
-const VERSION = 'pianissimo-v10';
+const VERSION = 'pianissimo-v11';
 const SAMPLES = 'pianissimo-samples-v1';
 const AUDIO = 'pianissimo-piano-v1'; // échantillons du piano : gardés d'une version à l'autre
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/style.css',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon.svg',
-  './js/app.js', './js/chords.js', './js/fingering.js', './js/coach.js', './js/input.js', './js/learn-view.js', './js/library-view.js', './js/library.js', './js/lessons-extra.js', './js/lessons.js', './js/midi-file.js', './js/musicxml.js', './js/play-view.js', './js/player.js', './js/render.js', './js/score.js', './js/settings.js', './js/songs.js', './js/sound.js', './js/stats.js', './js/system.js', './js/theory.js',
+  './js/app.js', './js/chords.js', './js/fingering.js', './js/hands.js', './js/coach.js', './js/input.js', './js/learn-view.js', './js/library-view.js', './js/library.js', './js/lessons-extra.js', './js/lessons.js', './js/midi-file.js', './js/musicxml.js', './js/play-view.js', './js/player.js', './js/render.js', './js/score.js', './js/settings.js', './js/songs.js', './js/sound.js', './js/stats.js', './js/system.js', './js/theory.js',
   './vendor/osmd/opensheetmusicdisplay.min.js',
 ];
 

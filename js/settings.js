@@ -33,6 +33,7 @@
     libSort: 'level',
     showFingers: true, // numéros des doigts (doigtés)
     showHands: true, // mains dessinées sous le clavier
+    handSkin: 'medium', // teinte de peau des mains dessinées
     engraved: true, // partition gravée pour les fichiers MusicXML
   };
   let values = {};
