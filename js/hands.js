@@ -366,8 +366,8 @@
   function drawBadge(ctx, lm, f, st, col, s) {
     badge(ctx, ptAt(lm, f === 1 ? 0.66 : 0.6), f, st, col, s);
   }
-  function badge(ctx, p, f, st, col, s) {
-    const r = clamp(s * 0.32, 6.5, 11);
+  function badge(ctx, p, f, st, col, s, k) {
+    const r = clamp(s * 0.32 * (k || 1), k ? 6 : 6.5, 11);
     const press = st.press, on = st.on;
     ctx.save();
     if (press > 0.05) {
