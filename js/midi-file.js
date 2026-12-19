@@ -255,18 +255,26 @@
       if (h === 'N') return;
       t.notes.forEach((n) => {
         let hand = h;
+        if (t.drums && h !== 'N') hand = 'D';
         if (h === 'S') hand = n.midi >= split ? 'R' : 'L';
-        notes.push({ midi: n.midi, time: n.time, dur: n.dur, vel: n.vel, hand, track: t.id });
+        const o = { midi: n.midi, time: n.time, dur: n.dur, vel: n.vel, hand, track: t.id };
+        if (n.finger) o.finger = n.finger;
+        if (n.staff) o.staff = n.staff;
+        notes.push(o);
       });
     });
     notes.sort((a, b) => a.time - b.time || a.midi - b.midi);
+    simplify(notes, meta.simplify);
+    for (let i = notes.length - 1; i >= 0; i--) if (notes[i].drop) notes.splice(i, 1);
     notes.forEach((n, i) => (n.i = i));
-    const playable = notes.filter((n) => n.hand !== 'A');
+    const playable = notes.filter((n) => n.hand !== 'A' && n.hand !== 'D');
     const lo = playable.length ? Math.min(...playable.map((n) => n.midi)) : 48;
     const hi = playable.length ? Math.max(...playable.map((n) => n.midi)) : 72;
     const flat = parsed.keySig ? parsed.keySig.sf < 0 : false;
     return {
       id: meta.id,
+      kind: meta.kind || 'midi',
+      simplify: meta.simplify || 'full',
       title: meta.title || parsed.name || 'Sans titre',
       composer: meta.composer || '',
       notes,
@@ -274,9 +282,67 @@
       beats: parsed.beats,
       duration: parsed.duration,
       bpm: parsed.bpm,
+      tempos: parsed.tempos,
       flat,
       range: [lo, hi],
       firstTime: notes.length ? notes[0].time : 0,
+      timeSig: parsed.bars && parsed.bars[1] ? [parsed.bars[1].num, parsed.bars[1].den] : [4, 4],
     };
+  };
+
+  // Versions simplifiées : mélodie seule (note la plus haute de la main droite),
+  // ou mélodie + basse (note la plus basse de la main gauche).
+  function simplify(notes, mode) {
+    if (!mode || mode === 'full') return;
+    const byHand = { R: [], L: [] };
+    notes.forEach((n) => byHand[n.hand] && byHand[n.hand].push(n));
+    const reduce = (list, keepHighest) => {
+      let i = 0;
+      while (i < list.length) {
+        let j = i;
+        while (j + 1 < list.length && list[j + 1].time - list[i].time < 0.05) j++;
+        let keep = list[i];
+        for (let k = i; k <= j; k++) if (keepHighest ? list[k].midi > keep.midi : list[k].midi < keep.midi) keep = list[k];
+        for (let k = i; k <= j; k++) if (list[k] !== keep) list[k].drop = true;
+        i = j + 1;
+      }
+    };
+    reduce(byHand.R, true);
+    if (mode === 'melody') byHand.L.forEach((n) => (n.hand = 'A'));
+    else if (mode === 'melodyBass') reduce(byHand.L, false);
+  }
+
+  // Écrit un fichier MIDI (format 0) à partir d'événements { midi, on, off, vel } en secondes.
+  PA.writeMidi = function (events, name = 'Pianissimo') {
+    const ppq = 480, usPerQ = 500000; // 120 bpm : 1 s = 960 ticks
+    const tps = (ppq * 1e6) / usPerQ;
+    const evs = [];
+    events.forEach((e) => {
+      evs.push({ tick: Math.round(e.on * tps), data: [0x90, e.midi, Math.max(1, Math.min(127, e.vel || 80))] });
+      evs.push({ tick: Math.round(e.off * tps), data: [0x80, e.midi, 0] });
+    });
+    evs.sort((a, b) => a.tick - b.tick || (a.data[0] === 0x80 ? -1 : 1));
+    const bytes = [];
+    const vlq = (n) => {
+      const b = [n & 0x7f];
+      while ((n >>= 7)) b.unshift((n & 0x7f) | 0x80);
+      bytes.push(...b);
+    };
+    const nameBytes = Array.from(new TextEncoder().encode(name));
+    vlq(0);
+    bytes.push(0xff, 0x03, nameBytes.length, ...nameBytes);
+    vlq(0);
+    bytes.push(0xff, 0x51, 3, (usPerQ >> 16) & 255, (usPerQ >> 8) & 255, usPerQ & 255);
+    let last = 0;
+    evs.forEach((e) => {
+      vlq(e.tick - last);
+      last = e.tick;
+      bytes.push(...e.data);
+    });
+    vlq(0);
+    bytes.push(0xff, 0x2f, 0);
+    const len = bytes.length;
+    const head = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, ppq >> 8, ppq & 255, 0x4d, 0x54, 0x72, 0x6b, (len >> 24) & 255, (len >> 16) & 255, (len >> 8) & 255, len & 255];
+    return new Uint8Array(head.concat(bytes)).buffer;
   };
 })();

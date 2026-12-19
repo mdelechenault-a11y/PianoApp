@@ -24,6 +24,9 @@
     if (view === 'learn') PA.learn.draw();
     if (view === 'settings') renderSettings();
     if (view === 'library') renderLibrary();
+    if (view === 'dash') PA.dash.render();
+    if (view !== 'learn' && PA.learn.leave) PA.learn.leave();
+    PA.system.updateWakeLock();
   }
   app.show = show;
 
@@ -38,16 +41,70 @@
     }
     stored.forEach((s) => {
       try {
-        s.parsed = PA.parseMidi(s.data);
+        s.parsed = parseEntry(s);
       } catch (e) {
         s.error = e.message;
       }
     });
     app.songs = builtins.concat(stored.sort((a, b) => (b.added || 0) - (a.added || 0)));
   }
+  const xmlText = (e) => (typeof e.data === 'string' ? e.data : new TextDecoder().decode(e.data));
+  function parseEntry(e) {
+    if (e.kind === 'musicxml') return PA.parseMusicXML(xmlText(e));
+    return PA.parseMidi(e.data);
+  }
   function songObj(entry) {
-    const song = PA.buildSong(entry.parsed, entry.hands, { id: entry.id, title: entry.title, composer: entry.composer, split: entry.split || S.get('split') });
+    const song = PA.buildSong(entry.parsed, entry.hands, { id: entry.id, title: entry.title, composer: entry.composer, split: entry.split || S.get('split'), simplify: entry.simplify, kind: entry.kind });
+    if (entry.kind === 'musicxml' && (!entry.simplify || entry.simplify === 'full')) song.xml = xmlText(entry);
+    if (entry.builtin) song.builtin = true;
     return song;
+  }
+  app.songObj = songObj;
+  async function saveEntry(e) {
+    if (e.builtin) return;
+    const toSave = Object.assign({}, e);
+    delete toSave.parsed;
+    delete toSave.error;
+    await PA.store.put(toSave);
+  }
+  // Recharge le morceau en cours (ex. version simplifiée), en gardant la position.
+  app.reloadSong = async function (id, opts = {}) {
+    const e = app.songs.find((s) => s.id === id);
+    if (!e) return;
+    if (opts.simplify) e.simplify = opts.simplify;
+    await saveEntry(e);
+    const t = PA.player.t;
+    PA.play.loadSong(songObj(e));
+    PA.player.seek(Math.min(t, PA.player.song.duration));
+    toast({ full: 'Version complète', melody: 'Version simplifiée : mélodie seule', melodyBass: 'Version simplifiée : mélodie + basse' }[e.simplify || 'full']);
+  };
+
+  // Filtres : dossiers (étiquettes) et niveaux.
+  let filter = { tag: '', level: '' };
+  const tagsOf = (e) => e.tags || [];
+  function renderFilters() {
+    const tags = new Set(), levels = new Set();
+    app.songs.forEach((e) => {
+      tagsOf(e).forEach((t) => tags.add(t));
+      if (e.level) levels.add(e.level);
+    });
+    if (filter.tag && !tags.has(filter.tag)) filter.tag = '';
+    if (filter.level && !levels.has(filter.level)) filter.level = '';
+    const order = ['Débutant', 'Débutant +', 'Intermédiaire', 'Avancé'];
+    const rank = (x) => (order.indexOf(x) < 0 ? 99 : order.indexOf(x));
+    const lv = [...levels].sort((a, b) => rank(a) - rank(b));
+    const box = $('#libFilters');
+    if (!tags.size && !lv.length) return (box.innerHTML = '');
+    box.innerHTML = `<span class="muted small">Dossiers :</span><button class="pill${!filter.tag ? ' on' : ''}" data-tag="">Tous</button>${[...tags].sort().map((t) => `<button class="pill${filter.tag === t ? ' on' : ''}" data-tag="${esc(t)}">📁 ${esc(t)}</button>`).join('')}
+      ${lv.length ? `<span class="muted small sep">Niveau :</span><button class="pill${!filter.level ? ' on' : ''}" data-level="">Tous</button>${lv.map((l) => `<button class="pill${filter.level === l ? ' on' : ''}" data-level="${esc(l)}">${esc(l)}</button>`).join('')}` : ''}`;
+    box.querySelectorAll('[data-tag]').forEach((b) => (b.onclick = () => {
+      filter.tag = b.dataset.tag;
+      renderLibrary();
+    }));
+    box.querySelectorAll('[data-level]').forEach((b) => (b.onclick = () => {
+      filter.level = b.dataset.level;
+      renderLibrary();
+    }));
   }
   function renderLibrary() {
     const q = ($('#libSearch').value || '').toLowerCase();
@@ -56,17 +113,19 @@
       const dur = e.parsed ? fmtTime(e.parsed.duration) : '';
       return `<div class="card song" data-id="${e.id}">
         <div class="song-main"><div class="song-title">${esc(e.title)}</div>
-        <div class="muted small">${esc(e.composer || '')}${e.level ? ' · ' + e.level : ''}${dur ? ' · ' + dur : ''}${e.error ? ' · ⚠ ' + esc(e.error) : ''}</div></div>
+        <div class="muted small">${esc(e.composer || '')}${e.level ? ' · ' + e.level : ''}${dur ? ' · ' + dur : ''}${e.kind === 'musicxml' ? ' · partition MusicXML' : ''}${e.error ? ' · ⚠ ' + esc(e.error) : ''}</div>
+        ${tagsOf(e).length ? `<div class="tags">${tagsOf(e).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</div>` : ''}</div>
         <div class="song-score">${p ? `<span title="Meilleur score">🏆 ${p.best} %</span>` : ''}</div>
         <div class="song-actions">
           <button class="btn primary" data-act="play" ${e.error ? 'disabled' : ''}>▶ Jouer</button>
           ${e.builtin ? '' : '<button class="btn" data-act="tracks" title="Choisir les mains">🎚 Pistes</button><button class="btn ghost" data-act="del" title="Supprimer">🗑</button>'}
         </div></div>`;
     };
-    const match = (e) => !q || (e.title + ' ' + (e.composer || '')).toLowerCase().includes(q);
+    renderFilters();
+    const match = (e) => (!q || (e.title + ' ' + (e.composer || '') + ' ' + tagsOf(e).join(' ')).toLowerCase().includes(q)) && (!filter.tag || tagsOf(e).includes(filter.tag)) && (!filter.level || e.level === filter.level);
     const mine = app.songs.filter((s) => !s.builtin && match(s));
     const builtin = app.songs.filter((s) => s.builtin && match(s));
-    $('#libMine').innerHTML = mine.length ? mine.map(card).join('') : `<p class="muted">Aucun morceau importé pour l’instant. Glisse un fichier <b>.mid</b> ici ou clique sur « Importer ».</p>`;
+    $('#libMine').innerHTML = mine.length ? mine.map(card).join('') : filter.tag || filter.level || q ? '<p class="muted">Aucun morceau ne correspond.</p>' : `<p class="muted">Aucun morceau importé pour l’instant. Glisse un fichier <b>.mid</b> ou <b>.musicxml</b> ici ou clique sur « Importer ».</p>`;
     $('#libBuiltin').innerHTML = builtin.map(card).join('');
     document.querySelectorAll('.card.song [data-act]').forEach((b) => {
       const id = b.closest('.card').dataset.id;
@@ -78,6 +137,7 @@
       };
     });
   }
+  app.playSong = playSong;
   function playSong(id) {
     const e = app.songs.find((s) => s.id === id);
     if (!e) return;
@@ -96,21 +156,31 @@
   async function importFiles(files) {
     let last = null;
     for (const f of files) {
-      if (!/\.(mid|midi|kar)$/i.test(f.name)) {
-        toast('« ' + f.name + ' » n’est pas un fichier MIDI (.mid)');
+      const isXml = /\.(musicxml|xml|mxl)$/i.test(f.name);
+      if (!isXml && !/\.(mid|midi|kar)$/i.test(f.name)) {
+        toast('« ' + f.name + ' » n’est ni un fichier MIDI (.mid) ni une partition MusicXML (.musicxml, .mxl)');
         continue;
       }
       try {
-        const data = await f.arrayBuffer();
-        const parsed = PA.parseMidi(data);
+        let data, parsed;
+        if (isXml) {
+          const text = await PA.readMusicXMLFile(f);
+          data = new TextEncoder().encode(text).buffer;
+          parsed = PA.parseMusicXML(text);
+        } else {
+          data = await f.arrayBuffer();
+          parsed = PA.parseMidi(data);
+        }
         if (!parsed.tracks.length) throw new Error('aucune note trouvée');
         const entry = {
           id: 'u-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
-          title: (parsed.name && parsed.name.length > 2 && !/^(untitled|sans titre|track ?\d*)$/i.test(parsed.name) ? parsed.name : f.name.replace(/\.(mid|midi|kar)$/i, '')).replace(/[_]+/g, ' ').trim(),
-          composer: '',
+          title: (parsed.name && parsed.name.length > 2 && !/^(untitled|sans titre|track ?\d*)$/i.test(parsed.name) ? parsed.name : f.name.replace(/\.(mid|midi|kar|musicxml|xml|mxl)$/i, '')).replace(/[_]+/g, ' ').trim(),
+          composer: parsed.composer || '',
           data,
+          kind: isXml ? 'musicxml' : 'midi',
           added: Date.now(),
           hands: PA.guessHands(parsed),
+          tags: filter.tag ? [filter.tag] : [],
         };
         await PA.store.put(entry);
         entry.parsed = parsed;
@@ -129,6 +199,7 @@
 
   // ---------- Pistes / mains ----------
   const HANDS = [['R', 'Main droite'], ['L', 'Main gauche'], ['S', 'Les deux mains (partage au Do central)'], ['A', 'Accompagnement (joué par l’appli)'], ['N', 'Ignorer']];
+  const DRUM_HANDS = [['D', 'Batterie (jouée par l’appli)'], ['N', 'Ignorer']];
   app.editTracks = function (id, isNew) {
     const e = app.songs.find((s) => s.id === id);
     if (!e || e.builtin) {
@@ -139,10 +210,12 @@
     const p = e.parsed;
     $('#trTitle').value = e.title;
     $('#trComposer').value = e.composer || '';
+    $('#trLevel').value = e.level || '';
+    $('#trTags').value = tagsOf(e).join(', ');
     $('#trList').innerHTML = p.tracks.map((t) => {
       const lo = Math.min(...t.notes.map((n) => n.midi)), hi = Math.max(...t.notes.map((n) => n.midi));
       return `<div class="track-row"><div><b>${esc(t.name)}</b>${t.drums ? ' 🥁' : ''}<div class="muted small">${t.notes.length} notes · ${T.noteName(lo)} → ${T.noteName(hi)} · ${PA.gmName(t.program)}</div></div>
-        <div class="row"><button class="btn ghost small" data-listen="${t.id}" title="Écouter le début">🔊</button><select data-track="${t.id}">${HANDS.map(([v, n]) => `<option value="${v}"${(e.hands[t.id] || 'N') === v ? ' selected' : ''}>${n}</option>`).join('')}</select></div></div>`;
+        <div class="row"><button class="btn ghost small" data-listen="${t.id}" title="Écouter le début">🔊</button><select data-track="${t.id}">${(t.drums ? DRUM_HANDS : HANDS).map(([v, n]) => `<option value="${v}"${(e.hands[t.id] || 'N') === v || (t.drums && v === 'D' && e.hands[t.id] && e.hands[t.id] !== 'N') ? ' selected' : ''}>${n}</option>`).join('')}</select></div></div>`;
     }).join('');
     $('#trList').querySelectorAll('[data-listen]').forEach((b) => {
       b.onclick = () => {
@@ -159,10 +232,10 @@
     $('#trSave').onclick = async () => {
       e.title = $('#trTitle').value.trim() || e.title;
       e.composer = $('#trComposer').value.trim();
+      e.level = $('#trLevel').value;
+      e.tags = [...new Set($('#trTags').value.split(',').map((x) => x.trim()).filter(Boolean))];
       dlg.querySelectorAll('[data-track]').forEach((s) => (e.hands[s.dataset.track] = s.value));
-      const toSave = Object.assign({}, e);
-      delete toSave.parsed;
-      await PA.store.put(toSave);
+      await saveEntry(e);
       dlg.close();
       renderLibrary();
       if (PA.player.song && PA.player.song.id === e.id) PA.play.loadSong(songObj(e));
@@ -190,6 +263,10 @@
     $('#setEcho').checked = S.get('echoUser');
     $('#setSound').value = S.get('sound');
     $('#setVolume').value = Math.round(S.get('volume') * 100);
+    $('#setReverb').value = Math.round(S.get('reverb') * 100);
+    $('#setLatency').value = S.get('latency');
+    $('#setLatencyVal').textContent = S.get('latency') + ' ms';
+    $('#setWakeLock').checked = S.get('wakeLock');
     $('#setNaming').value = S.get('naming');
     $('#setKeyLabels').value = S.get('keyLabels');
     $('#setRange').value = S.get('range');
@@ -230,6 +307,62 @@
       }
     };
     $('#setVolume').oninput = (e) => PA.audio.setVolume(e.target.value / 100);
+    $('#setReverb').oninput = (e) => {
+      S.set('reverb', e.target.value / 100);
+      PA.audio.setReverb(e.target.value / 100);
+    };
+    $('#setLatency').oninput = (e) => {
+      S.set('latency', +e.target.value);
+      $('#setLatencyVal').textContent = e.target.value + ' ms';
+    };
+    $('#setCalibrate').onclick = () => {
+      const st = $('#setCalState');
+      st.textContent = 'Écoute : 2 bips graves pour prendre le tempo, puis tape une touche du piano sur chaque bip aigu…';
+      $('#setCalibrate').disabled = true;
+      PA.system.calibrate(
+        (ms) => {
+          $('#setCalibrate').disabled = false;
+          if (ms == null) {
+            st.textContent = 'Pas assez de frappes détectées : réessaie en tapant sur chaque bip.';
+            return;
+          }
+          const v = Math.min(250, Math.round(ms / 5) * 5);
+          S.set('latency', v);
+          renderSettings();
+          st.textContent = '✓ Retard mesuré : ' + ms + ' ms. Compensation réglée à ' + v + ' ms.';
+        },
+        (k, n) => (st.textContent = 'Frappes : ' + k + ' / ' + n)
+      );
+    };
+    $('#setWakeLock').onchange = (e) => {
+      S.set('wakeLock', e.target.checked);
+      PA.system.updateWakeLock();
+    };
+    $('#setFull').onclick = () => PA.system.toggleFullscreen();
+    $('#setExport').onclick = async () => {
+      try {
+        await PA.system.exportBackup();
+        toast('Sauvegarde exportée (dossier Téléchargements).');
+      } catch (err) {
+        toast('Échec de l’export : ' + err.message, 4000);
+      }
+    };
+    $('#setImport').onclick = () => $('#setImportFile').click();
+    $('#setImportFile').onchange = async (e) => {
+      const f = e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      try {
+        const n = await PA.system.importBackup(f);
+        await loadSongs();
+        renderSettings();
+        PA.learn.renderList();
+        PA.stats.updateBadge();
+        toast('Sauvegarde importée : ' + n + ' morceau' + (n > 1 ? 'x' : '') + ', progression fusionnée.', 4000);
+      } catch (err) {
+        toast('Impossible d’importer : ' + err.message, 4000);
+      }
+    };
     $('#setSink').onchange = async (e) => {
       PA.audio.ensure();
       try {
@@ -322,6 +455,12 @@
     window.addEventListener('pointerdown', () => PA.audio.ensure(), { once: true });
     window.addEventListener('keydown', () => PA.audio.ensure(), { once: true });
 
+    PA.system.registerSW();
+    $('#btnInstall').onclick = () => PA.system.install();
+    $('#btnFull').onclick = () => PA.system.toggleFullscreen();
+    $('#goalBadge').onclick = () => show('dash');
+    PA.stats.updateBadge();
+    setInterval(PA.stats.updateBadge, 30000);
     bindSettings();
     PA.input.on('devices', updateDeviceBadge);
     await PA.midi.init();

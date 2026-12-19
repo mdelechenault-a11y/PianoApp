@@ -1,0 +1,48 @@
+// Service worker : l'appli fonctionne hors connexion une fois ouverte.
+// Changer VERSION à chaque mise à jour pour renouveler le cache.
+const VERSION = 'pianissimo-v3';
+const SAMPLES = 'pianissimo-samples-v1';
+const SHELL = [
+  './', './index.html', './manifest.webmanifest', './css/style.css',
+  './icons/icon-192.png', './icons/icon-512.png', './icons/icon.svg',
+  './js/app.js', './js/chords.js', './js/coach.js', './js/input.js', './js/learn-view.js', './js/lessons-extra.js', './js/lessons.js', './js/midi-file.js', './js/musicxml.js', './js/play-view.js', './js/player.js', './js/render.js', './js/score.js', './js/settings.js', './js/songs.js', './js/sound.js', './js/stats.js', './js/system.js', './js/theory.js',
+  './vendor/osmd/opensheetmusicdisplay.min.js',
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== SAMPLES).map((k) => caches.delete(k)))).then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  // Échantillons de piano : cache d'abord (ils ne changent jamais).
+  if (url.hostname === 'tonejs.github.io') {
+    e.respondWith(caches.open(SAMPLES).then(async (c) => {
+      const hit = await c.match(req);
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res.ok) await c.put(req, res.clone());
+      return res;
+    }));
+    return;
+  }
+  if (url.origin !== self.location.origin) return;
+  // Fichiers de l'appli : réseau d'abord (pour avoir les mises à jour), cache si hors ligne.
+  e.respondWith(
+    fetch(req).then((res) => {
+      if (res.ok) {
+        const copy = res.clone();
+        caches.open(VERSION).then((c) => c.put(req, copy));
+      }
+      return res;
+    }).catch(() => caches.match(req).then((r) => r || caches.match('./index.html')))
+  );
+});

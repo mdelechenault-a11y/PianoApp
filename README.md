@@ -1,77 +1,119 @@
 # 🎹 Pianissimo
 
-Application web pour apprendre le piano avec un clavier MIDI (pensée pour un **Korg B2** en USB, sous **Windows + Chrome/Edge**).
+Application web pour apprendre le piano avec un clavier MIDI. Elle est pensée pour un **Korg B2** en USB, sous **Windows avec Chrome ou Edge**, et fonctionne aussi sur **tablette Android** avec Chrome.
 
 ## Lancer l'application
 
-- **En local** : ouvre `index.html` dans Chrome ou Edge (double-clic, ou glisser le fichier dans le navigateur). Rien à installer.
-- **En ligne** (recommandé pour le MIDI et pour une tablette) : publie ce dossier avec GitHub Pages ; l'appli est alors accessible depuis une adresse `https://…`.
+- **En ligne** (recommandé) : https://mdelechenault-a11y.github.io/PianoApp/ une fois GitHub Pages activé (Settings → Pages → *Deploy from a branch* → `main` / `/ (root)`).
+  - L'appli s'**installe** comme une vraie application : bouton « ⤓ Installer » en haut, ou menu ⋮ de Chrome → « Installer l'application ».
+  - Elle marche ensuite **hors connexion**.
+- **En local** : ouvre `index.html` dans Chrome ou Edge. Selon le navigateur, le MIDI peut être refusé en local : utilise alors la version en ligne.
 
 À la première ouverture, Chrome demande l'autorisation d'accéder aux **appareils MIDI** : accepte.
 
 ## Brancher le Korg B2
 
 1. Relie le Korg au PC avec un câble USB (type B côté piano), puis allume-le.
-2. Windows le reconnaît en général sans pilote. Si ce n'est pas le cas, installe le pilote « KORG USB-MIDI Driver » depuis le site de Korg.
+   - Sur tablette, utilise un câble ou un adaptateur **USB-C (OTG) → USB-B**.
+2. Windows le reconnaît en général sans pilote. Sinon, installe le pilote « KORG USB-MIDI Driver » depuis le site de Korg.
 3. Le badge en haut à droite affiche « 🎹 KORG … » : c'est prêt.
 
-Sans piano, on peut jouer avec le clavier de l'ordinateur : **Q S D F G H J K L M** pour les touches blanches, **Z E T Y U O P** pour les noires, **W / X** pour changer d'octave, **Maj gauche** pour la pédale. Un clic sur le clavier à l'écran marche aussi.
+Sans piano, on peut jouer avec le clavier de l'ordinateur (disposition AZERTY) :
+- **Q S D F G H J K L M** pour les touches blanches ;
+- **Z E T Y U O P** pour les noires ;
+- **W / X** pour changer d'octave ;
+- **Maj gauche** pour la pédale.
+
+On peut aussi toucher ou cliquer le clavier à l'écran ; plusieurs doigts sont reconnus sur tablette.
 
 ## Fonctions
 
 ### 📚 Morceaux
-- Import de fichiers **MIDI** (.mid) par bouton ou glisser-déposer, conservés dans le navigateur.
-- Choix des pistes : main droite, main gauche, les deux (partage au Do central), accompagnement joué par l'appli, ou ignorée.
-- 6 morceaux du domaine public inclus : Au clair de la lune, Frère Jacques, Ode à la joie, Menuet en Sol, Lettre à Élise (thème), Prélude en Do de Bach.
+- Import de fichiers **MIDI** (.mid) et de partitions **MusicXML** (.musicxml, .xml, .mxl compressé), par bouton ou glisser-déposer.
+- Choix des pistes : main droite, main gauche, les deux (partage au Do central), accompagnement joué par l'appli, batterie, ou ignorée.
+- **Dossiers** (étiquettes) et **niveaux** pour classer ses morceaux, avec des filtres.
+- 6 morceaux du domaine public inclus.
 
 ### 🎼 Jouer
-- Notes qui tombent sur un clavier, avec une couleur par main et le nom des notes.
-- **Partition défilante** (clé de sol et clé de fa) synchronisée, avec le nom des notes en option.
-- Modes **Écouter / Main droite / Main gauche / Deux mains** : l'appli joue la main que tu ne travailles pas.
-- **Attendre mes notes** : le morceau s'arrête tant que la bonne note n'est pas jouée.
-- **Vitesse** de 10 % à 150 %.
-- **Boucle** : glisse sur la frise du morceau, choisis les mesures, ou utilise les boutons A et B.
-- **Accords** affichés en temps réel : ceux du morceau et ceux que tu joues.
-- Métronome, zoom, score (précision, série) et meilleur score par morceau.
+- Notes qui tombent sur un clavier, une couleur par main, nom des notes.
+- **Partition défilante** synchronisée.
+  - Pour les fichiers MusicXML, c'est une **vraie partition gravée**, avec rythmes, liaisons, **doigtés** et **nuances**.
+  - On peut cliquer dessus pour se déplacer.
+- Modes **Écouter / Main droite / Main gauche / Deux mains / Accords**.
+  - L'appli joue ce que tu ne travailles pas.
+  - En mode Accords, tu joues la grille d'accords pendant que l'appli joue la mélodie.
+- **Attendre mes notes**, **vitesse** de 10 % à 150 %, **boucle** (frise, mesures, boutons A/B).
+- **Repères nommés** (couplet, refrain…) : aller au repère, ou boucler le passage.
+- **Entraîneur** automatique.
+  - Il découpe le morceau en passages de 4 mesures (ou suit tes repères).
+  - Pour chaque passage : main droite, puis main gauche, puis les deux mains, de 60 % à 100 % de la vitesse.
+  - Il ralentit tout seul si ça coince.
+- **Retour sur le rythme** : en avance, en retard, ou pile à l'heure, avec l'écart moyen en fin de morceau.
+- **Retour sur les nuances** : jouer plus fort ou plus doucement.
+- **Version simplifiée** : mélodie seule, ou mélodie + basse.
+- **Grille d'accords** du morceau, détectée automatiquement.
+- **Enregistrement** de ta prise.
+  - Réécoute seule, ou superposée à l'original.
+  - Export en fichier MIDI, ou ajout à la bibliothèque.
+- Accords en temps réel, métronome, zoom, score et meilleur score.
 - **Jeu libre** : joue ce que tu veux, l'appli montre les notes et reconnaît les accords.
 
 ### 🎓 Apprendre (sans fichier MIDI)
-8 chapitres, une trentaine de leçons, avec des étoiles de progression :
-1. **Découvrir le clavier** : les Do, les notes blanches, les dièses et bémols, les tons et demi-tons.
-2. **Lire les notes en clé de sol**, avec des niveaux progressifs et des altérations.
+13 chapitres, une cinquantaine de leçons, avec des étoiles de progression :
+1. **Découvrir le clavier**.
+2. **Lire les notes en clé de sol**.
 3. **Lire les notes en clé de fa**.
-4. **Lire sur les deux portées**, et déchiffrer de petites mélodies.
-5. **Gammes** : majeures et mineures, avec les doigtés et un explorateur (pentatoniques, blues).
-6. **Accords** : majeurs, mineurs, renversements, diminués et augmentés, septièmes, sus et add9, et reconnaissance à l'oreille.
-7. **Harmonie** : les 7 accords d'une tonalité (degrés I à vii°) et les arpèges.
-8. **Pop et variété** : I–V–vi–IV, vi–IV–I–V, doo-wop, canon de Pachelbel, ii–V–I, basse à la main gauche, blues en 12 mesures.
+4. **Lire sur les deux portées**.
+5. **Gammes**.
+6. **Accords** et reconnaissance à l'oreille.
+7. **Harmonie** : les accords d'une tonalité, les arpèges.
+8. **Pop et variété** : les grandes grilles.
+9. **Lire le rythme** : noires, blanches, rondes, silences, croches, noire pointée. Tu tapes le rythme après un décompte, et l'appli te dit si tu es en avance ou en retard.
+10. **Défis chronométrés** : 60 secondes pour lire un maximum de notes ou d'accords, avec un record à battre.
+11. **Oreille musicale** : intervalles (avec des chansons repères), dictée de mélodies, reconnaissance de grilles.
+12. **Pop avancé** : sus2, sus4, add9 en situation ; accords « slash » (C/E, G/B, F/G) et basse qui descend.
+13. **Accompagner et improviser**.
+    - Générateur d'accompagnement pop avec batterie : 7 rythmes, dont ballade, croches pop, arpèges, piano rock façon années 70 et valse.
+    - Improvisation guidée : l'appli joue la grille et surligne les notes de la gamme pentatonique ou blues.
+
+### 📈 Progrès
+- **Objectif du jour** (temps de pratique), visible en haut de l'écran.
+- **Série de jours** d'affilée, temps de pratique sur 14 jours, temps total, étoiles.
+- Historique des scores par morceau, et suggestions « au programme aujourd'hui ».
 
 ### ⚙️ Réglages
 - Entrée MIDI (le piano) et sortie MIDI (pour faire jouer le Korg).
-- **Où sortent les sons de l'appli** : sur l'ordinateur, sur le piano, les deux, ou muet.
-- Choix de la **sortie audio** du PC (casque, haut-parleurs…), et option pour faire aussi sonner le PC quand tu joues sur le piano.
-- Son de piano : synthèse, ou piano échantillonné (téléchargé à la demande).
-- Noms des notes : Do Ré Mi, C D E, ou les deux. Le Do central s'appelle Do3, comme en France.
+- **Où sortent les sons de l'appli** : ordinateur, piano, les deux, ou muet.
+- **Sortie audio** du PC : casque, haut-parleurs…
+- Son de piano : synthèse, ou piano échantillonné. Le piano échantillonné est gardé pour le **hors connexion**.
+- Réverbération.
+- **Compensation de latence** avec un **calibrage** : tu tapes en rythme sur des bips.
+- Écran toujours allumé pendant le jeu, plein écran.
+- **Sauvegarde / restauration** dans un fichier, pour passer du PC à la tablette. Les scores sont fusionnés.
 
 ## Organisation du code
 
-Pur HTML, CSS et JavaScript, sans dépendance ni compilation.
+Pur HTML, CSS et JavaScript, sans compilation. Seule dépendance : [OpenSheetMusicDisplay](https://opensheetmusicdisplay.org/) (licence BSD-3), copiée dans `vendor/osmd/`. Elle est chargée seulement pour afficher une partition MusicXML.
 
 | Fichier | Rôle |
 |---|---|
 | `js/theory.js` | Noms des notes, gammes, accords, détection d'accords, degrés |
-| `js/midi-file.js` | Lecture des fichiers MIDI, tempos, mesures, répartition des mains |
-| `js/songs.js` | Morceaux intégrés (notation texte) |
-| `js/sound.js` | Son (synthèse ou échantillons), sortie audio, métronome, routage vers le Korg |
+| `js/midi-file.js` | Lecture et écriture de fichiers MIDI, mains, versions simplifiées |
+| `js/musicxml.js` | Lecture des partitions MusicXML et .mxl (doigtés, nuances, liaisons) |
+| `js/score.js` | Partition gravée (OpenSheetMusicDisplay) synchronisée |
+| `js/songs.js` | Morceaux intégrés |
+| `js/sound.js` | Son, réverbération, batterie, métronome, routage vers le Korg |
 | `js/input.js` | Web MIDI (entrée et sortie), clavier de l'ordinateur |
+| `js/system.js` | Installation, hors connexion, écran allumé, plein écran, sauvegarde, calibrage |
+| `js/stats.js` | Temps de pratique, série, objectif du jour, écran Progrès |
 | `js/render.js` | Dessin du clavier et de la portée |
-| `js/player.js` | Moteur de lecture : attente, boucle, accompagnement, score |
+| `js/player.js` | Moteur de lecture : attente, boucle, rythme, nuances, score |
+| `js/chords.js` | Grille d'accords d'un morceau, générateur d'accompagnement et de batterie |
+| `js/coach.js` | Entraîneur automatique et enregistrement des prises |
 | `js/play-view.js` | Écran « Jouer » |
-| `js/lessons.js` | Contenu du parcours d'apprentissage |
-| `js/learn-view.js` | Moteur des exercices |
+| `js/lessons.js`, `js/lessons-extra.js` | Contenu du parcours d'apprentissage |
+| `js/learn-view.js` | Moteur des exercices (notes, accords, choix, rythme, chrono) |
 | `js/app.js` | Navigation, bibliothèque, import, réglages |
+| `sw.js`, `manifest.webmanifest` | Application installable et hors connexion |
 
-## Idées pour la suite
-- Vraie partition gravée (rythmes, liaisons) à partir de fichiers MusicXML.
-- Doigtés dans les morceaux, statistiques de progression dans le temps.
-- Exercices de rythme, dictées musicales, improvisation guidée sur les grilles.
+Quand tu modifies un fichier, change `VERSION` dans `sw.js` pour que les appareils récupèrent la nouvelle version.

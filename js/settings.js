@@ -22,6 +22,13 @@
     rhColor: '#4fb4ff',
     lhColor: '#ff9a4f',
     split: 60,
+    reverb: 0.22,
+    latency: 0, // ms : compensation du retard (casque Bluetooth, etc.)
+    wakeLock: true,
+    dailyGoal: 15, // minutes
+    showGrid: true, // symboles d'accords à côté des notes qui tombent
+    drumsMuted: false,
+    engraved: true, // partition gravée pour les fichiers MusicXML
   };
   let values = {};
   try {
@@ -58,6 +65,36 @@
       return progress[id];
     },
     all: () => progress,
+    replaceAll(p) {
+      progress = p || {};
+      localStorage.setItem(PKEY, JSON.stringify(progress));
+    },
+  };
+  PA.settings.all = () => Object.assign({}, values);
+  PA.settings.replaceAll = (v) => {
+    values = v || {};
+    localStorage.setItem(KEY, JSON.stringify(values));
+  };
+
+  // Repères nommés par morceau.
+  const MKEY = 'pianissimo.markers.v1';
+  let markers = {};
+  try {
+    markers = JSON.parse(localStorage.getItem(MKEY) || '{}');
+  } catch (e) {
+    markers = {};
+  }
+  PA.markers = {
+    get: (songId) => (markers[songId] || []).slice().sort((a, b) => a.time - b.time),
+    set(songId, list) {
+      markers[songId] = list;
+      localStorage.setItem(MKEY, JSON.stringify(markers));
+    },
+    all: () => markers,
+    replaceAll(m) {
+      markers = m || {};
+      localStorage.setItem(MKEY, JSON.stringify(markers));
+    },
   };
 
   // IndexedDB pour les fichiers MIDI importés.

@@ -486,5 +486,5 @@
   ]);
 
   PA.lessons = L;
-  PA.lessonHelpers = { scaleNotes };
+  PA.lessonHelpers = { scaleNotes, noteStep, seqStep, chordStep, choiceStep, range, draw, pick, shuffle, white, TONIC_OPT, PROGS, tonicOf };
 })();

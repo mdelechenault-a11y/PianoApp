@@ -2,9 +2,14 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f121c">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Pianissimo</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎹</text></svg>">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body data-view="library">
@@ -14,9 +19,13 @@
       <button data-view="library" class="active">📚 Morceaux</button>
       <button data-view="play">🎼 Jouer</button>
       <button data-view="learn">🎓 Apprendre</button>
+      <button data-view="dash">📈 Progrès</button>
       <button data-view="settings">⚙️ Réglages</button>
     </nav>
+    <button id="goalBadge" class="badge goal-badge" title="Objectif du jour"></button>
     <div id="deviceBadge" class="badge off">…</div>
+    <button class="btn icon small ghost" id="btnInstall" hidden title="Installer l’appli sur cet appareil">⤓ Installer</button>
+    <button class="btn icon small ghost" id="btnFull" title="Plein écran">⛶</button>
   </header>
 
   <main>
@@ -27,14 +36,15 @@
           <h1>Apprends le piano à ton rythme</h1>
           <p class="muted">Importe un fichier MIDI, choisis une main, ralentis, mets un passage en boucle… ou suis le parcours pour apprendre à lire les notes et à jouer les accords.</p>
           <div class="row">
-            <button class="btn primary" id="libImport">⬆ Importer un fichier MIDI</button>
+            <button class="btn primary" id="libImport">⬆ Importer MIDI / MusicXML</button>
             <button class="btn" id="homeFree">🎹 Jeu libre</button>
             <button class="btn" id="homeLearn">🎓 Parcours d’apprentissage</button>
-            <input type="file" id="libFile" accept=".mid,.midi,.kar,audio/midi" multiple hidden>
+            <input type="file" id="libFile" accept=".mid,.midi,.kar,.musicxml,.xml,.mxl,audio/midi" multiple hidden>
           </div>
         </div>
         <input type="search" id="libSearch" placeholder="🔍 Rechercher un morceau…">
       </div>
+      <div id="libFilters" class="row filters"></div>
       <h2>Mes morceaux</h2>
       <div id="libMine" class="song-list"></div>
       <h2>Morceaux inclus <span class="muted small">(domaine public)</span></h2>
@@ -64,6 +74,7 @@
           <button data-mode="R" class="active">✋ Main droite</button>
           <button data-mode="L">🤚 Main gauche</button>
           <button data-mode="both">🙌 Deux mains</button>
+          <button data-mode="chords" title="Joue les accords de la grille (main gauche ou deux mains), l’appli joue la mélodie">🎸 Accords</button>
         </div>
         <label class="group song-only check" title="Le morceau s’arrête et attend que tu joues la bonne note"><input type="checkbox" id="pWait" checked> Attendre mes notes</label>
         <div class="group song-only speed">
@@ -81,14 +92,33 @@
           <button class="btn small" id="pLoopB" title="Fin de boucle sur la mesure en cours">B</button>
           <button class="btn small ghost" id="pLoopClear" title="Effacer la boucle">✕</button>
         </div>
+        <div class="group song-only">
+          <select id="pMarkSel" title="Repères nommés (couplet, refrain…)"></select>
+          <button class="btn small" id="pMarkAdd" title="Ajouter un repère à la position actuelle">📍+</button>
+        </div>
+        <div class="group song-only">
+          <button class="btn small" id="pCoachBtn" title="L’entraîneur découpe le morceau en passages : main droite, main gauche, puis deux mains, en accélérant petit à petit">🧑‍🏫 Entraîneur</button>
+          <button class="btn small" id="pGridBtn" title="Grille d’accords du morceau">🎸 Grille</button>
+        </div>
+        <div class="group rec" title="Enregistrer ce que je joue">
+          <button class="btn icon small" id="pRec" title="Enregistrer ma prise">⏺</button>
+          <button class="btn icon small" id="pRecPlay" title="Réécouter ma prise" disabled>▶</button>
+          <button class="btn small" id="pRecPlayOrig" title="Réécouter ma prise avec l’original" disabled>▶ + original</button>
+          <button class="btn icon small" id="pRecExport" title="Exporter ma prise en fichier MIDI" disabled>⤓</button>
+          <button class="btn icon small" id="pRecSave" title="Ajouter ma prise à la bibliothèque" disabled>💾</button>
+        </div>
         <details class="group display">
           <summary class="btn small">👁 Affichage</summary>
           <div class="menu">
             <label><input type="checkbox" id="pShowStaff"> Partition</label>
+            <label><input type="checkbox" id="pEngraved"> Vraie partition (fichiers MusicXML)</label>
             <label><input type="checkbox" id="pStaffNames"> Noms des notes sur la partition</label>
             <label><input type="checkbox" id="pShowNames"> Noms des notes qui tombent</label>
             <label><input type="checkbox" id="pShowChords"> Accords</label>
+            <label><input type="checkbox" id="pShowGrid"> Grille d’accords dans les notes qui tombent</label>
             <label><input type="checkbox" id="pMetro"> Métronome</label>
+            <label><input type="checkbox" id="pDrumsMuted"> Couper la batterie</label>
+            <label class="song-only">Version <select id="pSimplify"><option value="full">Complète</option><option value="melodyBass">Mélodie + basse</option><option value="melody">Mélodie seule (+ accompagnement joué par l’appli)</option></select></label>
             <label>Zoom <input type="range" id="pZoom" min="40" max="250" value="100"></label>
             <button class="btn small song-only" id="pTracks">🎚 Pistes et mains…</button>
           </div>
@@ -96,10 +126,12 @@
       </div>
       <canvas id="pTimeline" class="timeline song-only" title="Clique pour te déplacer · glisse pour sélectionner un passage à mettre en boucle"></canvas>
       <div class="stage">
-        <div id="pStaffWrap" class="staff-wrap"><canvas id="pStaff"></canvas></div>
+        <div id="pStaffWrap" class="staff-wrap"><canvas id="pStaff"></canvas><div id="pScore" class="score" hidden title="Clique sur la partition pour t’y déplacer"></div></div>
         <div class="fall-wrap">
           <canvas id="pFall"></canvas>
           <div id="pChord" class="chord-box"></div>
+          <div id="pFeedback" class="timing-feedback"></div>
+          <div id="pCoach" class="coach card" hidden></div>
           <div id="pWaitMsg" class="wait-msg" hidden>⏳ À toi de jouer !</div>
           <div id="pResult" class="result card" hidden></div>
           <div class="free-hint">Jeu libre : joue sur ton piano, l’appli te montre les notes et reconnaît les accords.</div>
@@ -142,6 +174,12 @@
       </div>
     </section>
 
+    <!-- ========== PROGRÈS ========== -->
+    <section id="view-dash" class="view">
+      <h1>📈 Mes progrès</h1>
+      <div id="dashBody"></div>
+    </section>
+
     <!-- ========== RÉGLAGES ========== -->
     <section id="view-settings" class="view">
       <div class="settings">
@@ -174,6 +212,20 @@
           <button class="btn small" id="setTestPc">Tester</button>
           <label>Son de piano <select id="setSound"><option value="synth">Synthèse (léger, immédiat)</option><option value="sampled">Piano échantillonné (plus réaliste, ~10 Mo téléchargés)</option></select> <span id="setSampleState" class="small muted"></span></label>
           <label>Volume <input type="range" id="setVolume" min="0" max="100"></label>
+          <label>Réverbération (salle) <input type="range" id="setReverb" min="0" max="60"></label>
+          <p class="muted small">Le piano échantillonné est gardé en mémoire après le premier téléchargement : il fonctionne ensuite hors connexion.</p>
+        </div>
+        <div class="card">
+          <h2>⏱ Latence</h2>
+          <p class="muted small">Si l’appli te dit souvent « en retard » alors que tu joues bien en rythme, c’est que le son ou le câble ajoute un petit délai. Lance le calibrage : tape une touche du piano à chaque clic.</p>
+          <label>Compensation <input type="range" id="setLatency" min="0" max="250" step="5"> <b id="setLatencyVal"></b></label>
+          <button class="btn small" id="setCalibrate">🎯 Calibrer</button> <span id="setCalState" class="small muted"></span>
+        </div>
+        <div class="card">
+          <h2>📱 Tablette et écran</h2>
+          <label class="check"><input type="checkbox" id="setWakeLock"> Empêcher l’écran de se mettre en veille pendant que je joue</label>
+          <button class="btn small" id="setFull">⛶ Plein écran</button>
+          <p class="muted small">Sur tablette Android : ouvre l’adresse https de l’appli dans Chrome, puis menu ⋮ → « Installer l’application ». Elle s’ouvrira alors en plein écran, même hors connexion.</p>
         </div>
         <div class="card">
           <h2>🎼 Affichage</h2>
@@ -186,7 +238,10 @@
         </div>
         <div class="card">
           <h2>🗂 Données</h2>
-          <p class="muted small">Tout reste sur ton ordinateur (dans le navigateur) : morceaux importés, scores, progression.</p>
+          <p class="muted small">Tout reste sur ton appareil (dans le navigateur) : morceaux importés, scores, progression.</p>
+          <p class="muted small"><b>Passer du PC à la tablette</b> : exporte une sauvegarde ici, envoie le fichier sur l’autre appareil (mail, clé USB, Drive…), puis importe-le. Les scores sont fusionnés.</p>
+          <div class="row"><button class="btn" id="setExport">⤓ Exporter une sauvegarde</button><button class="btn" id="setImport">⬆ Importer une sauvegarde</button><input type="file" id="setImportFile" accept=".json,application/json" hidden></div>
+          <hr>
           <button class="btn ghost" id="setReset">Effacer ma progression</button>
         </div>
       </div>
@@ -197,8 +252,15 @@
     <h2>🎚 Pistes et mains</h2>
     <p id="trNew" class="muted small">Indique quelle piste correspond à quelle main. Les pistes « accompagnement » sont jouées par l’appli.</p>
     <div class="row"><label>Titre <input id="trTitle"></label><label>Compositeur / artiste <input id="trComposer"></label></div>
+    <div class="row"><label>Niveau <select id="trLevel"><option value="">—</option><option>Débutant</option><option>Débutant +</option><option>Intermédiaire</option><option>Avancé</option></select></label><label>Étiquettes <input id="trTags" placeholder="ex. classique, Chopin, à travailler"></label></div>
     <div id="trList"></div>
     <div class="row end"><button class="btn ghost" id="trCancel">Annuler</button><button class="btn primary" id="trSave">Enregistrer</button></div>
+  </dialog>
+
+  <dialog id="gridDlg" class="card grid-dlg">
+    <h2>🎸 Grille d’accords</h2>
+    <div id="gridBody"></div>
+    <div class="row end"><button class="btn" id="gridClose">Fermer</button><button class="btn primary" id="gridPractice">Jouer les accords</button></div>
   </dialog>
 
   <div id="toast" hidden></div>
@@ -210,9 +272,16 @@
   <script src="js/songs.js"></script>
   <script src="js/sound.js"></script>
   <script src="js/input.js"></script>
+  <script src="js/system.js"></script>
+  <script src="js/stats.js"></script>
   <script src="js/render.js"></script>
   <script src="js/player.js"></script>
+  <script src="js/chords.js"></script>
+  <script src="js/coach.js"></script>
+  <script src="js/musicxml.js"></script>
+  <script src="js/score.js"></script>
   <script src="js/lessons.js"></script>
+  <script src="js/lessons-extra.js"></script>
   <script src="js/learn-view.js"></script>
   <script src="js/play-view.js"></script>
   <script src="js/app.js"></script>
