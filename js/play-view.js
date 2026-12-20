@@ -375,6 +375,7 @@
       drawTimeline();
       drawInfo();
     } else if (player.playing) player.update(dt);
+    if (PA.leds) PA.leds.frame(document.body.dataset.view === 'play');
     if (PA.stats) PA.stats.tick(dt);
     requestAnimationFrame(frame);
   }
@@ -565,6 +566,7 @@
     const marks = new Map();
     if (targets && S.get('showFingers') && !handsOn) ['R', 'L'].forEach((hd) => targets[hd] && targets[hd].notes.forEach((n) => n.finger && marks.set(n.midi, n.finger)));
     R.drawKeyboard(ctx, L, hitY + 3, kbH - 3, colors, { flat: s && s.flat, marks });
+    if (PA.leds) PA.leds.drawPreview(ctx, L, hitY - 6);
     if (handsOn) {
       // devant du piano, sous les touches
       const fr = ctx.createLinearGradient(0, h - handH, 0, h);

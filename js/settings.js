@@ -13,6 +13,15 @@
     piano: 'grand', // grand (piano acoustique échantillonné) | synth
     pedalNoise: true, // bruit de la pédale de sustain
     relNoise: false, // bruit des étouffoirs quand on relâche une touche
+    ledMode: 'off', // ruban de LED : off | ble (Bluetooth) | usb
+    ledCount: 176, // nombre de LED du ruban
+    ledA0: 2, // LED au-dessus du La le plus grave
+    ledC8: 174, // LED au-dessus du Do le plus aigu
+    ledBright: 0.4,
+    ledLead: 0.8, // s : les notes s'allument doucement avant d'être jouées
+    ledOther: 0.3, // intensité des notes jouées par l'appli (main non travaillée)
+    ledFeedback: true, // touches enfoncées : vert juste, rouge faux
+    ledPreview: false, // aperçu du ruban au-dessus du clavier dessiné
     volume: 0.8,
     range: 'auto', // auto | 88 | 61
     noteLabels: true,

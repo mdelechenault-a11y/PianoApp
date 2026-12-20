@@ -119,6 +119,7 @@
           <button class="btn small" id="pCoachBtn" title="L’entraîneur découpe le morceau en passages : main droite, main gauche, puis deux mains, en accélérant petit à petit">🧑‍🏫 Entraîneur</button>
           <button class="btn small" id="pGridBtn" title="Grille d’accords du morceau">🎸 Grille</button>
           <button class="btn small" id="pHandsBtn" title="Montrer les mains et les doigts à poser sur le clavier">✋ Mains</button>
+          <button class="btn small" id="pLedBtn" hidden title="Ruban de LED au-dessus des touches (une fois connecté : aperçu à l’écran)">💡 Connecter le ruban</button>
         </div>
         <div class="group rec" title="Enregistrer ce que je joue">
           <button class="btn icon small" id="pRec" title="Enregistrer ma prise">⏺</button>
@@ -240,6 +241,26 @@
           <p class="muted small">Le piano échantillonné est gardé en mémoire après le premier téléchargement : il fonctionne ensuite hors connexion.</p>
         </div>
         <div class="card">
+          <h2>💡 Ruban de LED</h2>
+          <p class="small muted">Une lumière s’allume au-dessus de chaque touche au moment de la jouer, en suivant la chute de notes. Matériel, montage et programme de la carte : <a href="https://github.com/mdelechenault-a11y/PianoApp/tree/main/tools/led-strip" target="_blank" rel="noopener">guide du ruban</a>.</p>
+          <label>Liaison <select id="setLedMode"><option value="off">Pas de ruban</option><option value="ble">Bluetooth (tablette ou PC)</option><option value="usb">Câble USB (PC, ou tablette avec un hub)</option></select></label>
+          <div class="row"><button class="btn small" id="setLedConnect">Connecter le ruban</button><span id="setLedState" class="small muted"></span></div>
+          <div id="setLedBox">
+            <label>Luminosité <input type="range" id="setLedBright" min="5" max="100"></label>
+            <label>Allumer les notes à l’avance <input type="range" id="setLedLead" min="0" max="150" step="10"> <span id="setLedLeadVal" class="small"></span></label>
+            <label><input type="checkbox" id="setLedFeedback"> Touches que je joue : vert si c’est juste, rouge sinon</label>
+            <label><input type="checkbox" id="setLedPreview"> Aperçu du ruban à l’écran (au-dessus du clavier)</label>
+            <details>
+              <summary>Étalonnage : aligner les lumières sur les touches</summary>
+              <p class="small muted">Pendant le réglage, le La le plus grave, chaque Do et le Do le plus aigu s’allument en blanc (le Do du milieu plus fort). Ajuste jusqu’à ce que chaque lumière soit bien en face de sa touche. Ruban posé dans l’autre sens : échange simplement les deux valeurs.</p>
+              <label>Nombre de LED du ruban <input type="number" id="setLedCount" min="10" max="300" style="width:5rem"></label>
+              <div class="row">LED du La le plus grave <button class="btn small" data-led-step="#setLedA0:-1">−</button><input type="number" id="setLedA0" min="0" max="299" style="width:4.5rem"><button class="btn small" data-led-step="#setLedA0:1">+</button></div>
+              <div class="row">LED du Do le plus aigu <button class="btn small" data-led-step="#setLedC8:-1">−</button><input type="number" id="setLedC8" min="0" max="299" style="width:4.5rem"><button class="btn small" data-led-step="#setLedC8:1">+</button></div>
+              <div class="row"><button class="btn small" id="setLedCalib">Allumer les repères</button><button class="btn small" id="setLedTest">Test : balayage arc-en-ciel</button></div>
+            </details>
+          </div>
+        </div>
+        <div class="card">
           <h2>⏱ Latence</h2>
           <p class="muted small">Si l’appli te dit souvent « en retard » alors que tu joues bien en rythme, c’est que le son ou le câble ajoute un petit délai. Lance le calibrage : tape une touche du piano à chaque clic.</p>
           <label>Compensation <input type="range" id="setLatency" min="0" max="250" step="5"> <b id="setLatencyVal"></b></label>
@@ -313,6 +334,7 @@
   <script src="js/lessons.js"></script>
   <script src="js/lessons-extra.js"></script>
   <script src="js/learn-view.js"></script>
+  <script src="js/leds.js"></script>
   <script src="js/play-view.js"></script>
   <script src="js/library-view.js"></script>
   <script src="js/app.js"></script>

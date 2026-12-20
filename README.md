@@ -142,6 +142,7 @@ Pur HTML, CSS et JavaScript, sans compilation. Seule dépendance : [OpenSheetMus
 | `js/fingering.js` | Doigtés automatiques |
 | `js/hands.js` | Pose des mains (où va chaque doigt, croisements) et dessin 2D de secours |
 | `js/hands3d.js` | Mains 3D et main dessinée : modèle, poses anatomiques, rendu three.js ou 2D |
+| `js/leds.js` | Ruban de LED au-dessus des touches : Bluetooth ou USB MIDI, étalonnage, aperçu |
 | `vendor/three/` | three.js (licence MIT), avec le chargeur glTF |
 | `vendor/hands/` | Modèles de mains articulées WebXR Input Profiles (licence MIT) |
 | `js/library-view.js` | Bibliothèque : cartes / grille / liste, recherche, filtres, tri, catalogue en ligne |
@@ -187,6 +188,10 @@ Les fichiers sont dans `library/`, avec leurs métadonnées dans `library/librar
   - Schumann, *Mélodie* et *Le gai laboureur* : saisie de Philippe Hézaine ;
   - Beethoven, Sonate « Clair de lune » : saisie de Stewart Holmes.
 - **MuseScore** (partitions de la communauté) : les deux Nocturnes de Chopin et l'*Air* de Bach-Siloti. Les œuvres sont du domaine public ; les fichiers ne précisent pas de licence.
+
+## Ruban de LED
+
+Un ruban de LED posé derrière les touches peut s'allumer au-dessus de chaque note à jouer, en suivant la chute de notes (couleur de la main, un peu à l'avance, vert ou rouge selon ce qu'on joue). Il est piloté par une carte ESP32-S3, en Bluetooth (tablette ou PC) ou par câble USB. Matériel, câblage, programme de la carte et protocole : [`tools/led-strip/`](tools/led-strip/README.md). Réglages : *Réglages → Ruban de LED*.
 
 ## Mains en 3D
 
